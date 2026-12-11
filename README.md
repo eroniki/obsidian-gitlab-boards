@@ -1,3 +1,92 @@
 # GitLab Boards for Obsidian
 
-See your GitLab issue boards in an Obsidian tab. Work in progress.
+See your GitLab issue boards in an Obsidian tab, next to your notes. Works with gitlab.com and self-managed GitLab,
+for project boards and group boards.
+
+> Status: early (0.x), **read-only**. Boards work. Moving cards, editing issues, items as notes and backlinks are
+> planned, following the [GitHub Projects](https://github.com/eroniki/obsidian-github-projects) and
+> [Jira Boards](https://github.com/eroniki/obsidian-jira-plugin) plugins.
+
+## Before you install
+
+- **Works with gitlab.com and self-managed GitLab** over https. Every list type shows: Open, Closed, label, assignee,
+  milestone, iteration and status lists (the last four come with GitLab Premium and Ultimate).
+- **Network use.** The plugin talks only to the GitLab address in its settings, and only when you open or refresh a
+  board or test the connection. Nothing is sent anywhere else, and there is no telemetry.
+- **It only reads.** Nothing in this version changes anything in GitLab. A token with just `read_api` is enough.
+- **Your token is stored in plain text** in `.obsidian/plugins/gitlab-boards/data.json`. See [SECURITY.md](SECURITY.md).
+
+## Install
+
+Not in Obsidian's community directory yet. To install by hand, download `main.js`, `manifest.json` and `styles.css`
+from the [latest release](https://github.com/eroniki/obsidian-gitlab-boards/releases/latest) into
+`<vault>/.obsidian/plugins/gitlab-boards/`, then enable the plugin.
+
+## Features
+
+- **Boards** from a project or a group, with the board's own lists in GitLab's order: Open, the lists by position,
+  then Closed. Lists keep their label colour, show how many issues they hold, and flag a list over its WIP limit.
+- **Cards** show the title (a link to the issue), labels in their colours, reference, milestone, due date, weight
+  and assignees. Confidential issues are marked.
+- Each list loads 20 cards at first, like GitLab's own board; **Load more** fetches the next 20.
+- Fold and unfold lists. Lists folded in GitLab start folded.
+- A quick filter box that matches words in the title, `#number`, labels, `@assignee`, milestone and type.
+- Auto refresh, off by default, at most once a minute and at least once a day.
+- Works on desktop and mobile.
+
+### Plans
+
+- Move cards between lists, close and reopen, edit labels, assignees and milestone
+- Board filters (assignee, label, milestone) on the server side
+- Items as notes: one note per issue with its fields in frontmatter, for Dataview and Bases
+- Backlinks: notes that mention an issue show on its card
+
+## Setup
+
+1. Create a personal access token with the `read_api` scope: on GitLab, **User settings → Access tokens**
+   (on gitlab.com: <https://gitlab.com/-/user_settings/personal_access_tokens>). A group or project access token
+   works too. Without a token, only public boards show.
+2. In Obsidian, open **Settings → GitLab Boards**. Leave the address as `https://gitlab.com`, or enter your
+   self-managed GitLab's address. Paste the token. **Test** checks the connection.
+3. **Add a board**: paste the board's address from GitLab, such as
+   `https://gitlab.com/my-group/my-project/-/boards/12` or `https://gitlab.com/groups/my-group/-/boards/3`.
+   You can also type a project or group path, like `my-group/my-project`, and pick one of its boards.
+4. Run **GitLab Boards: Open board** or click the ribbon icon.
+
+## Development
+
+```bash
+npm ci
+npm run dev     # rebuilds main.js on change
+npm run lint    # ESLint with Obsidian's plugin rules
+npm test        # unit tests
+npm run build   # type check and production build
+```
+
+Symlink or copy `main.js`, `manifest.json` and `styles.css` into `<vault>/.obsidian/plugins/gitlab-boards/` to try it.
+See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Releasing
+
+Versions follow [Semantic Versioning](https://semver.org/). While the version is 0.x, a breaking change bumps the
+minor version; from 1.0.0 it bumps the major version. Breaking means a user has to do something after updating:
+
+- a setting is renamed or removed without migrating it;
+- a command id changes (that drops the user's hotkey for it);
+- `minAppVersion` goes up.
+
+New features bump the minor version, fixes the patch version.
+
+To release:
+
+1. Move the **Unreleased** entries in `CHANGELOG.md` under a new version heading with today's date, and commit
+   (`npm version` refuses to run with uncommitted changes).
+2. `npm version patch` (or `minor` / `major`). This updates `package.json`, `manifest.json` and `versions.json`,
+   commits, and tags the commit with the bare version (`0.1.1`, no `v`), which is what Obsidian expects.
+3. `git push --follow-tags`. The release workflow checks the versions match, runs lint, tests and build, and opens a
+   draft GitHub release with `main.js`, `manifest.json` and `styles.css` attached.
+4. Read the draft and publish it.
+
+## License
+
+MIT

@@ -1,0 +1,81 @@
+name: Release
+# Push a tag equal to the version in manifest.json (no "v" prefix, e.g. 0.1.0) to build the plugin
+# and open a draft GitHub release with the three files Obsidian installs. Review the draft, then publish it.
+on:
+  push:
+    tags:
+      - "[0-9]+.[0-9]+.[0-9]+"
+      - "[0-9]+.[0-9]+.[0-9]+-*"
+# The build job runs npm code with a read-only token; only the release job can write, and it runs no repo code.
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Check the tag matches manifest.json, package.json and versions.json
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const tag = process.env.TAG;
+            const manifest = JSON.parse(fs.readFileSync("manifest.json", "utf8"));
+            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+            const versions = JSON.parse(fs.readFileSync("versions.json", "utf8"));
+            const errors = [];
+            if (manifest.version !== tag) errors.push(`manifest.json version is ${manifest.version}`);
+            if (pkg.version !== tag) errors.push(`package.json version is ${pkg.version}`);
+            if (versions[tag] !== manifest.minAppVersion) errors.push(`versions.json has no "${tag}": "${manifest.minAppVersion}" entry`);
+            if (errors.length) { console.error(`Tag ${tag}: ` + errors.join("; ")); process.exit(1); }
+          '
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - name: Cut the release notes from CHANGELOG.md
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          mkdir -p dist
+          cp main.js manifest.json styles.css dist/
+          awk -v tag="$TAG" '
+            index($0, "## [" tag "]") == 1 { on = 1; next }
+            on && /^## \[/ { exit }
+            on { print }
+          ' CHANGELOG.md > dist-notes.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: |
+            dist/
+            dist-notes.md
+          if-no-files-found: error
+          retention-days: 1
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+      - name: Create a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          prerelease=""
+          case "$TAG" in *-*) prerelease="--prerelease" ;; esac
+          notes=$(cat dist-notes.md)
+          gh release create "$TAG" dist/main.js dist/manifest.json dist/styles.css \
+            --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --draft $prerelease --title "$TAG" --notes "${notes:-See CHANGELOG.md}"

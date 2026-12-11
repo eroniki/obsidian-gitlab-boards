@@ -1,0 +1,20 @@
+name: Feature request
+description: Suggest something the plugin should do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: The workflow or problem, in your own words.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help
+      description: How you'd like the plugin to handle it. Mockups and examples welcome.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What you do today instead
