@@ -1,0 +1,17 @@
+# Changelog
+
+All notable changes to this plugin are listed here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
+[Semantic Versioning](https://semver.org/) as described in [Releasing](README.md#releasing).
+
+## [Unreleased]
+
+### Added
+
+- Open a GitLab project or group issue board in a tab, from gitlab.com or a self-managed GitLab, with every list
+  type in GitLab's order, label colours, issue counts and WIP limits.
+- Cards with labels, reference, milestone, due date, weight and assignees; 20 per list with **Load more**.
+- Fold lists, a quick filter, auto refresh and a connection test in settings. Add a board from its address, or
+  from a project or group path with a board picker.
+
+[Unreleased]: https://github.com/eroniki/obsidian-gitlab-boards/commits/main

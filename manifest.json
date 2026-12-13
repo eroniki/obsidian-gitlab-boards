@@ -1,0 +1,10 @@
+{
+  "id": "gitlab-boards",
+  "name": "GitLab Boards",
+  "version": "0.1.0",
+  "minAppVersion": "1.7.2",
+  "description": "View GitLab issue boards, from projects and groups, in a tab.",
+  "author": "eroniki",
+  "authorUrl": "https://github.com/eroniki",
+  "isDesktopOnly": false
+}
