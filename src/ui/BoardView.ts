@@ -3,6 +3,7 @@ import { BoardEditor } from "../edit/BoardEditor";
 import { canCreateIn, canDropOn } from "../edit/moves";
 import type GitLabBoardsPlugin from "../main";
 import type { Board, BoardList, Issue } from "../model";
+import { linksBadge, openNote } from "../links/linksUi";
 import { IssueModal, NewIssueModal } from "./modals";
 import { clampRefreshMinutes, type SavedView } from "../settings";
 import { countText, labelTextColor, overLimit, quickFilter } from "../views/board";
@@ -110,6 +111,14 @@ export class BoardView extends ItemView {
   async onOpen(): Promise<void> {
     this.render();
     this.scheduleRefresh();
+    this.register(this.plugin.links.onChange(() => this.update()));
+  }
+
+  /** Open the edit dialog for an issue on this board. False if the board doesn't have it. */
+  openIssueById(id: string): boolean {
+    const issue = this.board?.lists.flatMap((l) => l.issues).find((i) => i.id === id);
+    if (issue) this.openIssue(issue);
+    return !!issue;
   }
 
   async onClose(): Promise<void> {
@@ -336,7 +345,7 @@ export class BoardView extends ItemView {
   }
 
   private openIssue(issue: Issue): void {
-    new IssueModal(this.app, issue, this.editor, () => this.plugin.client()).open();
+    new IssueModal(this.app, issue, this.editor, () => this.plugin.client(), this.plugin.links).open();
   }
 
   private newIssue(list: BoardList): void {
@@ -353,6 +362,8 @@ export class BoardView extends ItemView {
     const menu = new Menu();
     menu.addItem((i) => i.setTitle("Edit…").setIcon("pencil").onClick(() => this.openIssue(issue)));
     if (issue.url) menu.addItem((i) => i.setTitle("Open in GitLab").setIcon("external-link").onClick(() => window.open(issue.url)));
+    const note = this.plugin.links.itemNote(issue.id, undefined);
+    if (note) menu.addItem((i) => i.setTitle("Open issue note").setIcon("sticky-note").onClick((ev) => openNote(this.app, note, ev)));
     menu.addItem((i) => i.setTitle("Copy reference").setIcon("copy").onClick(() => void navigator.clipboard.writeText(issue.reference)));
     const targets = (this.board?.lists ?? []).filter((l) => l.id !== list.id && canDropOn(l));
     if (targets.length) {
@@ -416,6 +427,8 @@ export class BoardView extends ItemView {
     if (issue.dueDate) this.meta(foot, "calendar", issue.dueDate);
     if (issue.weight !== undefined) this.meta(foot, "weight", String(issue.weight));
     if (issue.assignees.length) foot.createSpan({ cls: "glb-assignees", text: issue.assignees.map((a) => `@${a}`).join(" ") });
+    const links = this.plugin.links;
+    if (links.isReady) linksBadge(foot, this.app, links.linkedNotes(issue), links.itemNote(issue.id, undefined));
   }
 
   private meta(parent: HTMLElement, icon: string, text: string): void {

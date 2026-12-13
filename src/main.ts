@@ -1,4 +1,10 @@
-import { Notice, Plugin, requestUrl, SuggestModal, TFile, type App } from "obsidian";
+import { Notice, Plugin, requestUrl, SuggestModal, TFile, type App, type Editor } from "obsidian";
+import { LinkIndex } from "./links/LinkIndex";
+import { HOVER_SOURCE } from "./links/linksUi";
+import { LinksView, VIEW_TYPE_LINKS } from "./links/LinksView";
+import { issueKey, linkMentions, shortLabel } from "./links/refs";
+import { listOf } from "./sync/noteModel";
+import type { Issue } from "./model";
 import { applyGraphColors } from "./graph/applyColors";
 import { colorGroups, colorTargets, type ColorTarget } from "./graph/graphColors";
 import { normalizePrefix } from "./sync/graphFields";
@@ -24,16 +30,34 @@ const obsidianTransport: Transport = async ({ url, method, headers, body }) => {
 export default class GitLabBoardsPlugin extends Plugin {
   settings: GitLabBoardsSettings = DEFAULT_SETTINGS;
   sync!: SyncManager;
+  links!: LinkIndex;
+  private indexedHost?: string;
 
   async onload(): Promise<void> {
     await this.loadSettings();
     this.sync = new SyncManager(this);
     this.register(() => this.sync.unload());
+    this.links = new LinkIndex(this.app, () => this.host());
+    this.register(() => this.links.unload());
     this.registerEvent(
-      this.app.vault.on("modify", (file) => {
-        if (file instanceof TFile && file.extension === "md") this.sync.noteChanged(file);
+      this.app.metadataCache.on("changed", (file, data) => {
+        if (!(file instanceof TFile) || file.extension !== "md") return;
+        this.sync.noteChanged(file);
+        this.links.update(file, data);
       }),
     );
+    this.registerEvent(this.app.metadataCache.on("resolved", () => this.links.linksResolved()));
+    this.registerEvent(this.app.vault.on("delete", (file) => this.links.delete(file.path)));
+    this.registerEvent(this.app.vault.on("rename", (file, oldPath) => this.links.rename(oldPath, file.path)));
+    this.app.workspace.onLayoutReady(() => void this.links.build());
+    this.registerView(VIEW_TYPE_LINKS, (leaf) => new LinksView(leaf, this));
+    this.registerHoverLinkSource(HOVER_SOURCE, { display: "GitLab Boards", defaultMod: true });
+    this.addCommand({ id: "open-links-pane", name: "Show GitLab links for the current note", callback: () => void this.openLinksPane() });
+    this.addCommand({
+      id: "link-mentions",
+      name: "Link GitLab mentions in this note to issue notes",
+      editorCallback: (editor, ctx) => this.linkMentionsIn(editor, ctx.file),
+    });
     this.addCommand({ id: "sync-notes", name: "Sync board notes", callback: () => this.sync.syncAllBoards() });
     this.addCommand({ id: "color-graph", name: "Color the graph view by list, label, assignee, milestone or state", callback: () => this.pickGraphColors() });
     this.registerView(VIEW_TYPE_GITLAB, (leaf) => new BoardView(leaf, this));
@@ -47,8 +71,62 @@ export default class GitLabBoardsPlugin extends Plugin {
     });
   }
 
+  /** The GitLab address in use, e.g. https://gitlab.com. */
+  host(): string {
+    return normalizeHost(this.settings.host) ?? "";
+  }
+
   client(): GitLabClient {
-    return new GitLabClient({ host: normalizeHost(this.settings.host) ?? "", token: this.settings.token }, obsidianTransport);
+    return new GitLabClient({ host: this.host(), token: this.settings.token }, obsidianTransport);
+  }
+
+  /** An issue on a loaded board, by key (group/project#12) or global id. */
+  findIssue(key: string | undefined, id: string | undefined): { issue: Issue; viewId: string; boardName: string; list?: string } | undefined {
+    for (const { id: viewId, board } of this.sync.loadedBoards()) {
+      for (const list of board.lists) {
+        const issue = list.issues.find((i) => (id && i.id === id) || (key && issueKey(i.projectPath, i.iid) === key));
+        if (issue) return { issue, viewId, boardName: board.name, list: listOf(board, issue)?.title };
+      }
+    }
+    return undefined;
+  }
+
+  /** Open the edit dialog for an issue on an open board tab. False if no open board has it. */
+  editIssue(viewId: string, issueId: string): boolean {
+    return this.boardViews().some((v) => v.savedViewId === viewId && v.openIssueById(issueId));
+  }
+
+  /** The saved board whose address a note records. */
+  viewForBoardUrl(url: string | undefined): string | undefined {
+    if (!url) return undefined;
+    return this.sync.loadedBoards().find((b) => b.board.url === url)?.id;
+  }
+
+  async openLinksPane(): Promise<void> {
+    let leaf = this.app.workspace.getLeavesOfType(VIEW_TYPE_LINKS)[0];
+    if (!leaf) {
+      const right = this.app.workspace.getRightLeaf(false);
+      if (!right) return;
+      leaf = right;
+      await leaf.setViewState({ type: VIEW_TYPE_LINKS, active: true });
+    }
+    await this.app.workspace.revealLeaf(leaf);
+  }
+
+  /** Turn bare GitLab mentions in the open note into links to the issues' notes. */
+  private linkMentionsIn(editor: Editor, file: TFile | null): void {
+    if (!file) return;
+    const result = linkMentions(editor.getValue(), this.host(), (key) => {
+      const note = this.links.itemNote(undefined, key);
+      if (!note || note.path === file.path) return undefined;
+      return `[[${this.app.metadataCache.fileToLinktext(note, file.path)}|${shortLabel(key)}]]`;
+    });
+    if (!result.count) {
+      new Notice("No GitLab mentions here that have an issue note.");
+      return;
+    }
+    editor.setValue(result.text);
+    new Notice(`Linked ${result.count} mention${result.count === 1 ? "" : "s"} to issue notes.`);
   }
 
   boardViews(): BoardView[] {
@@ -168,10 +246,15 @@ export default class GitLabBoardsPlugin extends Plugin {
     this.settings = { ...DEFAULT_SETTINGS, ...saved };
     this.settings.views = [...(this.settings.views ?? [])];
     this.settings.syncState = { ...(this.settings.syncState ?? {}) };
+    this.indexedHost = this.host();
   }
 
   async saveSettings(): Promise<void> {
+    const hostBefore = this.indexedHost;
     await this.saveData(this.settings);
+    // Mentions are read against the GitLab address: a new address means reading the vault again.
+    this.indexedHost = this.host();
+    if (hostBefore !== undefined && hostBefore !== this.indexedHost && this.links?.isReady) void this.links.build();
     this.boardViews().forEach((v) => v.scheduleRefresh());
   }
 }

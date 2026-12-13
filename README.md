@@ -3,7 +3,7 @@
 See your GitLab issue boards in an Obsidian tab, next to your notes. Works with gitlab.com and self-managed GitLab,
 for project boards and group boards.
 
-> Status: early (0.x). Boards, editing and issues as notes work. Backlinks are planned, following the
+> Status: early (0.x). Boards, editing, issues as notes and backlinks work, following the
 > [GitHub Projects](https://github.com/eroniki/obsidian-github-projects) plugin.
 
 ## Before you install
@@ -43,6 +43,8 @@ from the [latest release](https://github.com/eroniki/obsidian-gitlab-boards/rele
   and Bases. Change `list`, `title`, `labels`, `state`… in a note and the change goes to GitLab.
 - **Graph tags and colors**: notes get tags such as `#gl/list/doing` and `#gl/label/bug`, and a command colors
   Obsidian's graph by list, label, assignee, milestone or state, in GitLab's own label colors.
+- **Backlinks for issues**: notes that mention an issue show up on its card, in its edit dialog and in the
+  **GitLab links** pane, whether they use a GitLab URL, `group/project#12`, or a `[[link]]` to the issue's note.
 - Fold and unfold lists. Lists folded in GitLab start folded.
 - A quick filter box that matches words in the title, `#number`, labels, `@assignee`, milestone and type.
 - Auto refresh, off by default, at most once a minute and at least once a day.
@@ -51,7 +53,6 @@ from the [latest release](https://github.com/eroniki/obsidian-gitlab-boards/rele
 ### Plans
 
 - Board filters (assignee, label, milestone) on the server side
-- Backlinks: notes that mention an issue show on its card
 
 ## Setup
 
@@ -111,6 +112,21 @@ TABLE list, assignees, due_date FROM "GitLab/Web" WHERE !archived AND state = "o
 issues cluster around. The command *Color the graph view by list, label, assignee, milestone or state* adds graph
 color groups for one of them, using GitLab's label and list colors. It replaces only groups it made before. Change
 or clear the tag prefix (`gl`) in settings.
+
+## Backlinks
+
+The plugin indexes your notes for mentions of GitLab issues:
+
+- an issue URL on your GitLab (`https://gitlab.com/group/project/-/issues/12`, or `…/-/work_items/12`);
+- shorthand `group/project#12` (any depth of subgroups);
+- a `[[link]]` to the issue's synced note.
+
+Mentions in code blocks and inline code don't count. A card with linked notes shows a 🔗 count; click it for the
+list. The issue's edit dialog lists them too. **Show GitLab links for the current note** opens a sidebar pane that
+follows the open note: on an issue note it shows every note that mentions the issue with the line it's on; on any
+note it shows the issues the note mentions, with their list and board. **Link GitLab mentions in this note to issue
+notes** turns bare mentions into `[[Issue note|web#12]]` links. Shorthand that matches no known issue is left out of
+the pane, since `owner/repo#12` may as well be a GitHub reference.
 
 ## Development
 

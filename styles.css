@@ -72,3 +72,29 @@
   .glb-card-more { opacity: 1; }
 }
 .glb-card-title { padding-right: 18px; }
+
+/* Links: card badge, dialog list and the GitLab links pane */
+.glb-links-badge { display: inline-flex; align-items: center; gap: 2px; padding: 0 4px; font-size: var(--font-ui-smaller); color: var(--text-muted); }
+.glb-links-badge svg { width: 12px; height: 12px; }
+.glb-note-list { display: flex; flex-direction: column; gap: 2px; margin: 4px 0 8px; }
+.glb-note-row { display: flex; align-items: center; gap: 6px; }
+.glb-note-icon { display: inline-flex; color: var(--text-muted); }
+.glb-note-icon svg { width: 14px; height: 14px; }
+.glb-note-folder { font-size: var(--font-ui-smaller); }
+.glb-modal-links { padding: 8px 0; border-top: 1px solid var(--background-modifier-border); }
+.glb-links-pane { padding: 8px; }
+.glb-links-section { margin-top: 12px; }
+.glb-links-heading { font-weight: 600; font-size: var(--font-ui-small); color: var(--text-muted); margin-bottom: 6px; }
+.glb-links-hint { font-size: var(--font-ui-smaller); }
+.glb-links-row { display: flex; gap: 6px; align-items: flex-start; padding: 4px 0; }
+.glb-links-main { flex: 1; min-width: 0; }
+.glb-links-title { display: block; color: var(--text-normal); text-decoration: none; font-weight: 500; }
+.glb-links-meta { font-size: var(--font-ui-smaller); }
+.glb-links-actions { display: flex; }
+.glb-links-note { padding: 4px 0; }
+.glb-links-note-head { display: flex; align-items: center; gap: 6px; }
+.glb-links-context { font-size: var(--font-ui-smaller); color: var(--text-muted); margin-left: 20px; }
+.glb-state { display: inline-flex; }
+.glb-state svg { width: 14px; height: 14px; }
+.glb-state.is-open { color: var(--color-green); }
+.glb-state.is-closed { color: var(--color-blue); }
