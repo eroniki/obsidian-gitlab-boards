@@ -1,4 +1,4 @@
-import type { Board, BoardList, BoardParent, BoardSummary, Issue, Label, ListType } from "../model";
+import type { Board, BoardList, BoardParent, BoardSummary, Issue, IssueRef, Label, ListType, Relations } from "../model";
 import type { RawBoard, RawBoardSummary, RawIssue, RawIssueConnection, RawList } from "./raw";
 
 const LIST_TYPES: ListType[] = ["backlog", "closed", "label", "assignee", "milestone", "iteration", "status"];
@@ -108,4 +108,55 @@ export function normalizeBoardSummaries(nodes: (RawBoardSummary | null)[] | null
     .filter(present)
     .filter((b) => !!b.id)
     .map((b) => ({ id: b.id ?? "", name: b.name ?? "Board", url: b.webUrl ?? "" }));
+}
+
+interface RawRef {
+  reference?: string | null;
+  title?: string | null;
+  webUrl?: string | null;
+  state?: string | null;
+  workItemType?: { name?: string | null } | null;
+}
+
+export interface RawWorkItem {
+  iid?: string | null;
+  widgets?: ({
+    parent?: RawRef | null;
+    children?: { nodes?: (RawRef | null)[] | null } | null;
+    linkedItems?: { nodes?: ({ linkType?: string | null; workItem?: RawRef | null } | null)[] | null } | null;
+  } | null)[] | null;
+}
+
+function normalizeRef(raw: RawRef | null | undefined): IssueRef | undefined {
+  if (!raw?.reference) return undefined;
+  return {
+    reference: raw.reference,
+    title: raw.title ?? raw.reference,
+    ...(raw.webUrl ? { url: raw.webUrl } : {}),
+    state: raw.state?.toLowerCase() === "closed" ? "closed" : "opened",
+    ...(raw.workItemType?.name ? { type: raw.workItemType.name } : {}),
+  };
+}
+
+/** Relations from a work item's hierarchy and linked-items widgets. */
+export function normalizeRelations(raw: RawWorkItem): Relations {
+  const out: Relations = { children: [], blockedBy: [], blocking: [], related: [] };
+  for (const w of raw.widgets ?? []) {
+    if (!w) continue;
+    const parent = normalizeRef(w.parent);
+    if (parent) out.parent = parent;
+    for (const c of w.children?.nodes ?? []) {
+      const ref = normalizeRef(c);
+      if (ref) out.children.push(ref);
+    }
+    for (const l of w.linkedItems?.nodes ?? []) {
+      const ref = normalizeRef(l?.workItem);
+      if (!ref) continue;
+      const type = l?.linkType?.toLowerCase();
+      if (type === "is_blocked_by" || type === "blocked_by") out.blockedBy.push(ref);
+      else if (type === "blocks") out.blocking.push(ref);
+      else out.related.push(ref);
+    }
+  }
+  return out;
 }

@@ -85,3 +85,24 @@ export const GROUP_PROJECTS = `
 query GroupProjects($path: ID!) {
   group(fullPath: $path) { projects(first: 100, includeSubgroups: true, withIssuesEnabled: true) { nodes { fullPath name } } }
 }`;
+
+const REF = "reference(full: true) title webUrl state workItemType { name }";
+
+/**
+ * Parent, children and linked items of some of a project's issues, from the work items API
+ * (GitLab 16 and newer). Asked separately from the board, so an older GitLab still shows boards.
+ */
+export const RELATIONS = `
+query Relations($path: ID!, $iids: [String!]) {
+  project(fullPath: $path) {
+    workItems(iids: $iids, first: 100) {
+      nodes {
+        iid
+        widgets {
+          ... on WorkItemWidgetHierarchy { parent { ${REF} } children(first: 50) { nodes { ${REF} } } }
+          ... on WorkItemWidgetLinkedItems { linkedItems(first: 50) { nodes { linkType workItem { ${REF} } } } }
+        }
+      }
+    }
+  }
+}`;

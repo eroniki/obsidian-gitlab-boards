@@ -45,6 +45,8 @@ from the [latest release](https://github.com/eroniki/obsidian-gitlab-boards/rele
   Obsidian's graph by list, label, assignee, milestone or state, in GitLab's own label colors.
 - **Backlinks for issues**: notes that mention an issue show up on its card, in its edit dialog and in the
   **GitLab links** pane, whether they use a GitLab URL, `group/project#12`, or a `[[link]]` to the issue's note.
+- **Dependency graph**: a board's parent/child, blocking and related links drawn as a graph, colored by list,
+  label, assignee, milestone or state. Blocked open issues are outlined in red. Needs GitLab 16 or later.
 - Fold and unfold lists. Lists folded in GitLab start folded.
 - A quick filter box that matches words in the title, `#number`, labels, `@assignee`, milestone and type.
 - Auto refresh, off by default, at most once a minute and at least once a day.
@@ -88,6 +90,11 @@ confidential: false
 gitlab_url: https://gitlab.com/my-group/web/-/issues/12
 tags: [gl/list/doing, gl/label/doing, gl/label/bug, gl/assignee/ada, gl/milestone/1-0, gl/state/open, gl/project/web]
 archived: false       # true once the issue leaves the board
+parent: "[[Epic note]]"  # relations: links to synced notes, or group/project#12
+children: []
+blocked_by: ["[[Issue 9]]"]
+blocking: []
+related: [my-group/api#4]
 glb_id: gid://gitlab/Issue/123   # links the note to the issue; don't change it
 glb_board: https://gitlab.com/my-group/web/-/boards/3
 ---
@@ -127,6 +134,17 @@ follows the open note: on an issue note it shows every note that mentions the is
 note it shows the issues the note mentions, with their list and board. **Link GitLab mentions in this note to issue
 notes** turns bare mentions into `[[Issue note|web#12]]` links. Shorthand that matches no known issue is left out of
 the pane, since `owner/repo#12` may as well be a GitHub reference.
+
+## Dependency graph
+
+The **git-fork** button in a board's header, or the command **Open board dependency graph**, shows the board's
+issues and the links between them: parent to child (epics and tasks), blocker to blocked, and related (dashed, no
+direction). Toggle each kind, color the nodes by list, label, assignee, milestone or state, include items that
+aren't on the board (an epic, another project's blocker), and hide issues with no links. Click a node to edit the
+issue; items outside the board open in GitLab. The quick filter works here as on the board.
+
+Relations come from GitLab's work items API (GitLab 16 or later; blocking links need Premium). On older GitLab the
+graph shows a note instead, and the board and notes work as before.
 
 ## Development
 

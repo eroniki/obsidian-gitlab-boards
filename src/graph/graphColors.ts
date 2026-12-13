@@ -1,4 +1,4 @@
-import type { Board } from "../model";
+import type { Board, Issue } from "../model";
 import { listOf } from "../sync/noteModel";
 import { boardIssues } from "../sync/NoteSync";
 import { fieldTag } from "../sync/graphFields";
@@ -18,6 +18,14 @@ export interface ColorTarget {
   /** The tag kind, as in gl/<name>/<value>. */
   name: string;
   values: ColorValue[];
+  /** The value an issue has (the first one, for labels and assignees). */
+  valueOf: (issue: Issue) => string | undefined;
+}
+
+/** The colour an issue gets under a target. */
+export function colorOf(target: ColorTarget, issue: Issue): string | undefined {
+  const v = target.valueOf(issue)?.toLowerCase();
+  return v === undefined ? undefined : target.values.find((x) => x.value.toLowerCase() === v)?.color;
 }
 
 const cycle = (values: string[]): ColorValue[] => values.map((value, i) => ({ value, color: PALETTE[i % PALETTE.length] }));
@@ -41,6 +49,7 @@ export function colorTargets(board: Board): ColorTarget[] {
         value: l.title,
         color: l.color ?? (l.type === "closed" ? STATE_COLORS.closed : l.type === "backlog" ? "#89888d" : PALETTE[i % PALETTE.length]),
       })),
+      valueOf: (issue) => listOf(board, issue)?.title,
     });
   }
 
@@ -48,15 +57,25 @@ export function colorTargets(board: Board): ColorTarget[] {
   for (const i of issues) for (const l of i.labels) if (!labelColors.has(l.title)) labelColors.set(l.title, l.color);
   const labels = sorted(labelColors.keys());
   if (labels.length) {
-    out.push({ name: "label", values: labels.map((t, i) => ({ value: t, color: labelColors.get(t) ?? PALETTE[i % PALETTE.length] })) });
+    out.push({
+      name: "label",
+      values: labels.map((t, i) => ({ value: t, color: labelColors.get(t) ?? PALETTE[i % PALETTE.length] })),
+      valueOf: (issue) => issue.labels[0]?.title,
+    });
   }
 
   const assignees = sorted(issues.flatMap((i) => i.assignees));
-  if (assignees.length) out.push({ name: "assignee", values: cycle(assignees) });
+  if (assignees.length) out.push({ name: "assignee", values: cycle(assignees), valueOf: (i) => i.assignees[0] });
   const milestones = sorted(issues.map((i) => i.milestone).filter((m): m is string => !!m));
-  if (milestones.length) out.push({ name: "milestone", values: cycle(milestones) });
+  if (milestones.length) out.push({ name: "milestone", values: cycle(milestones), valueOf: (i) => i.milestone });
   const states = sorted(issues.map((i) => (i.state === "closed" ? "closed" : "open")));
-  if (states.length) out.push({ name: "state", values: states.map((s) => ({ value: s, color: STATE_COLORS[s] })) });
+  if (states.length) {
+    out.push({
+      name: "state",
+      values: states.map((s) => ({ value: s, color: STATE_COLORS[s] })),
+      valueOf: (i) => (i.state === "closed" ? "closed" : "open"),
+    });
+  }
   return out;
 }
 

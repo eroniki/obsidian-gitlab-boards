@@ -1,5 +1,7 @@
 import type { BoardEditor } from "../edit/BoardEditor";
+import { issueKey } from "../links/refs";
 import type { Board, Issue, ProjectChoices } from "../model";
+import { wikilink } from "./graphFields";
 import {
   frontmatterFor,
   KEY,
@@ -7,9 +9,11 @@ import {
   localChanges,
   noteBody,
   noteFileName,
+  refText,
   sameFrontmatter,
   snapshotOf,
   type Frontmatter,
+  type RefWriter,
 } from "./noteModel";
 
 export interface NoteRecord {
@@ -101,24 +105,42 @@ export class NoteSync {
     }
     await target.editor.settled();
 
-    const { tagPrefix } = this.options();
+    // Decide every issue's note first, so notes can link to each other (parent, blocked by, …).
     const taken = new Set(notes.map((n) => n.basename.toLowerCase()));
     const live = new Set<string>();
+    const planned: { issue: Issue; note?: NoteRecord; fileName?: string }[] = [];
+    const pathByKey = new Map<string, string>();
     for (const issue of boardIssues(target.board)) {
       live.add(issue.id);
       const note = byId.get(issue.id);
-      const fm = frontmatterFor(target.board, issue, { tagPrefix, existingTags: note?.frontmatter.tags });
+      // Closed issues get a note only once they have one; a board's Closed list can be long.
+      if (!note && issue.state === "closed") continue;
+      let path = note?.path;
+      let fileName: string | undefined;
+      if (!path) {
+        fileName = noteFileName(issue, taken);
+        taken.add(fileName.replace(/\.md$/, "").toLowerCase());
+        path = `${folder}/${fileName}`;
+      }
+      planned.push({ issue, note, fileName });
+      const key = issueKey(issue.projectPath, issue.iid);
+      if (key) pathByKey.set(key, path);
+    }
+    const writeRef: RefWriter = (ref) => {
+      const path = pathByKey.get(ref.reference.toLowerCase());
+      return path ? wikilink(path) : refText(ref);
+    };
+
+    const { tagPrefix } = this.options();
+    for (const { issue, note, fileName } of planned) {
+      const fm = frontmatterFor(target.board, issue, { tagPrefix, existingTags: note?.frontmatter.tags, writeRef });
       try {
         if (note) {
           if (!sameFrontmatter(note.frontmatter, fm)) {
             await this.store.update(note.path, fm);
             report.updated++;
           }
-        } else {
-          // Closed issues get a note only once they have one; a board's Closed list can be long.
-          if (issue.state === "closed") continue;
-          const fileName = noteFileName(issue, taken);
-          taken.add(fileName.replace(/\.md$/, "").toLowerCase());
+        } else if (fileName) {
           await this.store.create(folder, fileName, fm, noteBody(issue));
           report.created++;
         }

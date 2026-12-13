@@ -126,6 +126,14 @@ export class SyncManager {
     return [...out].map(([id, board]) => ({ id, board }));
   }
 
+  /**
+   * A board with every card and its relations, for the dependency graph: the open tab's board or
+   * the one note sync keeps (loading it if needed, or again when `fresh`).
+   */
+  async fullBoard(id: string, fresh: boolean): Promise<Board> {
+    return this.exclusive(id, async () => (await this.target(id, fresh)).target.board);
+  }
+
   unload(): void {
     for (const t of this.timers.values()) window.clearTimeout(t);
     this.timers.clear();
@@ -154,6 +162,7 @@ export class SyncManager {
     if (view?.currentBoard) {
       await view.editor.settled();
       const truncated = await client.loadAll(view.currentBoard);
+      await client.loadRelations(view.currentBoard);
       view.redraw();
       return { target: { board: view.currentBoard, editor: view.editor, choices }, truncated };
     }
@@ -166,6 +175,7 @@ export class SyncManager {
     if (!saved) throw new Error("This board was removed in settings.");
     const board = await client.board({ kind: saved.kind, fullPath: saved.fullPath }, saved.boardId, 100);
     const truncated = await client.loadAll(board);
+    await client.loadRelations(board);
     const entry: { target: SyncTarget; at: number } = {
       target: {
         board,
