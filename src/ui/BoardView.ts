@@ -46,6 +46,7 @@ export class BoardView extends ItemView {
         changed: () => this.update(),
         failed: (msg) => new Notice(msg, 8000),
         reload: () => this.queueReload(),
+        written: () => this.plugin.sync.schedule(this.viewId),
       },
     );
   }
@@ -58,6 +59,20 @@ export class BoardView extends ItemView {
       this.reloadQueued = false;
       void this.reload();
     });
+  }
+
+  get savedViewId(): string {
+    return this.viewId;
+  }
+
+  /** The board on screen, once loaded. */
+  get currentBoard(): Board | undefined {
+    return this.board;
+  }
+
+  /** Draw again after something outside the view (note sync) changed the board. */
+  redraw(): void {
+    this.update();
   }
 
   private saved(): SavedView | undefined {
@@ -139,6 +154,7 @@ export class BoardView extends ItemView {
       this.loadingMore.clear();
       this.error = undefined;
       await this.plugin.rememberName(saved.id, board.name);
+      this.plugin.sync.schedule(saved.id);
     } catch (e) {
       if (seq !== this.loadSeq) return;
       this.error = e instanceof Error ? e.message : String(e);

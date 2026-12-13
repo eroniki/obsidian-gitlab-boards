@@ -2,6 +2,8 @@ import { App, Notice, PluginSettingTab, Setting } from "obsidian";
 import type GitLabBoardsPlugin from "./main";
 import { DEFAULT_HOST, normalizeHost, parseBoardAddress } from "./gitlab/host";
 import { clampRefreshMinutes } from "./refresh";
+import { normalizePrefix } from "./sync/graphFields";
+import type { SyncState } from "./sync/SyncManager";
 
 export { clampRefreshMinutes, MAX_REFRESH_MINUTES } from "./refresh";
 
@@ -12,6 +14,8 @@ export interface SavedView {
   kind: "project" | "group";
   fullPath: string;
   boardId: number;
+  /** Folder for one note per issue; unset turns note sync off for this board. */
+  notesFolder?: string;
 }
 
 export interface GitLabBoardsSettings {
@@ -21,6 +25,10 @@ export interface GitLabBoardsSettings {
   views: SavedView[];
   /** Minutes between automatic refreshes of open views; 0 disables. */
   refreshMinutes: number;
+  /** Prefix of the tags notes get ("gl" → #gl/label/bug); empty turns tags off. */
+  tagPrefix: string;
+  /** What each note looked like after its last sync. */
+  syncState: SyncState;
 }
 
 export const DEFAULT_SETTINGS: GitLabBoardsSettings = {
@@ -28,6 +36,8 @@ export const DEFAULT_SETTINGS: GitLabBoardsSettings = {
   token: "",
   views: [],
   refreshMinutes: 0,
+  tagPrefix: "gl",
+  syncState: {},
 };
 
 export function newViewId(existing: SavedView[]): string {
@@ -98,12 +108,40 @@ export class GitLabBoardsSettingTab extends PluginSettingTab {
         }),
       );
 
+    new Setting(containerEl)
+      .setName("Tag prefix")
+      .setDesc("Issue notes get tags like #gl/list/doing and #gl/label/bug under this prefix. Empty turns the tags off.")
+      .addText((text) =>
+        text
+          .setPlaceholder("gl")
+          .setValue(settings.tagPrefix)
+          .onChange(async (value) => {
+            settings.tagPrefix = normalizePrefix(value);
+            await this.plugin.saveSettings();
+          }),
+      );
+
     new Setting(containerEl).setName("Boards").setHeading();
 
     for (const [index, view] of settings.views.entries()) {
       new Setting(containerEl)
         .setName(view.name)
-        .setDesc(`${view.kind === "group" ? "Group" : "Project"} ${view.fullPath}, board ${view.boardId}`)
+        .setDesc(`${view.kind === "group" ? "Group" : "Project"} ${view.fullPath}, board ${view.boardId}. Notes folder:`)
+        .addText((text) =>
+          text
+            .setPlaceholder("No note sync")
+            .setValue(view.notesFolder ?? "")
+            .onChange(async (value) => {
+              view.notesFolder = value.trim() || undefined;
+              await this.plugin.saveSettings();
+            }),
+        )
+        .addButton((b) =>
+          b.setButtonText("Sync notes").onClick(() => {
+            if (!view.notesFolder) new Notice("Type a notes folder first.");
+            else void this.plugin.sync.syncBoard(view.id);
+          }),
+        )
         .addButton((b) => b.setButtonText("Open").onClick(() => void this.plugin.openView(view.id)))
         .addExtraButton((b) =>
           b

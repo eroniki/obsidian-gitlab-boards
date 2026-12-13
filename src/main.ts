@@ -1,4 +1,8 @@
-import { Notice, Plugin, requestUrl, SuggestModal, type App } from "obsidian";
+import { Notice, Plugin, requestUrl, SuggestModal, TFile, type App } from "obsidian";
+import { applyGraphColors } from "./graph/applyColors";
+import { colorGroups, colorTargets, type ColorTarget } from "./graph/graphColors";
+import { normalizePrefix } from "./sync/graphFields";
+import { SyncManager } from "./sync/SyncManager";
 import { GitLabClient, type Transport } from "./gitlab/client";
 import { gidNumber, normalizeHost, type BoardAddress } from "./gitlab/host";
 import type { BoardSummary } from "./model";
@@ -19,9 +23,19 @@ const obsidianTransport: Transport = async ({ url, method, headers, body }) => {
 
 export default class GitLabBoardsPlugin extends Plugin {
   settings: GitLabBoardsSettings = DEFAULT_SETTINGS;
+  sync!: SyncManager;
 
   async onload(): Promise<void> {
     await this.loadSettings();
+    this.sync = new SyncManager(this);
+    this.register(() => this.sync.unload());
+    this.registerEvent(
+      this.app.vault.on("modify", (file) => {
+        if (file instanceof TFile && file.extension === "md") this.sync.noteChanged(file);
+      }),
+    );
+    this.addCommand({ id: "sync-notes", name: "Sync board notes", callback: () => this.sync.syncAllBoards() });
+    this.addCommand({ id: "color-graph", name: "Color the graph view by list, label, assignee, milestone or state", callback: () => this.pickGraphColors() });
     this.registerView(VIEW_TYPE_GITLAB, (leaf) => new BoardView(leaf, this));
     this.addSettingTab(new GitLabBoardsSettingTab(this.app, this));
     this.addRibbonIcon("square-kanban", "Open GitLab board", () => this.pickView());
@@ -106,6 +120,40 @@ export default class GitLabBoardsPlugin extends Plugin {
     return true;
   }
 
+  /** Asks which board and what to colour by, then writes Obsidian's graph colour groups. */
+  pickGraphColors(): void {
+    const prefix = normalizePrefix(this.settings.tagPrefix);
+    if (!prefix) {
+      new Notice("Graph colors use the issue notes' tags. Set a tag prefix in Settings → GitLab Boards first.");
+      return;
+    }
+    const synced = this.settings.views.filter((v) => v.notesFolder?.trim());
+    if (!synced.length) {
+      new Notice("Turn on note sync for a board first (Settings → GitLab Boards → Notes folder).");
+      return;
+    }
+    const choose = async (viewId: string) => {
+      let board = this.sync.loadedBoards().find((b) => b.id === viewId)?.board;
+      if (!board) {
+        await this.sync.syncBoard(viewId, true);
+        board = this.sync.loadedBoards().find((b) => b.id === viewId)?.board;
+      }
+      if (!board) return;
+      const targets = colorTargets(board);
+      if (!targets.length) {
+        new Notice("This board has no issues to color by yet.");
+        return;
+      }
+      new Picker(this.app, targets, "Color the graph by…", (t: ColorTarget) => t.name, (t) => t.values.map((v) => v.value).slice(0, 6).join(", "), (t) => {
+        void applyGraphColors(this.app, colorGroups(prefix, t), prefix).then((live) =>
+          new Notice(`Graph colored by ${t.name}.${live ? "" : " Reopen the graph view to see it."}`),
+        );
+      }).open();
+    };
+    if (synced.length === 1) void choose(synced[0].id);
+    else new Picker(this.app, synced, "Pick a board", (v) => v.name, (v) => v.notesFolder ?? "", (v) => void choose(v.id)).open();
+  }
+
   /** A board added by number gets its real name after the first load. */
   async rememberName(id: string, name: string): Promise<void> {
     const saved = this.settings.views.find((v) => v.id === id);
@@ -119,6 +167,7 @@ export default class GitLabBoardsPlugin extends Plugin {
     const saved = (await this.loadData()) as Partial<GitLabBoardsSettings> | null;
     this.settings = { ...DEFAULT_SETTINGS, ...saved };
     this.settings.views = [...(this.settings.views ?? [])];
+    this.settings.syncState = { ...(this.settings.syncState ?? {}) };
   }
 
   async saveSettings(): Promise<void> {

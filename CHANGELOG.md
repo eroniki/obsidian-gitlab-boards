@@ -16,5 +16,9 @@ All notable changes to this plugin are listed here. The format follows
 - Editing: drag cards between lists or reorder them, close and reopen, edit title, labels, assignees, milestone,
   due date, weight and confidentiality, and create issues in a list. Changes show at once and roll back if GitLab
   refuses them.
+- Issues as notes: one note per board issue with its fields in frontmatter, two-way for title, state, list,
+  labels, assignees, milestone, due date, weight and confidentiality.
+- Tags for lists, labels, assignees, milestones, state and project, and a command that colors Obsidian's graph by
+  one of them.
 
 [Unreleased]: https://github.com/eroniki/obsidian-gitlab-boards/commits/main

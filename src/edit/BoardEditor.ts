@@ -9,6 +9,8 @@ export interface EditorHooks {
   failed(message: string): void;
   /** GitLab may have moved cards between lists: load the board again once writes settle. */
   reload(): void;
+  /** A write reached GitLab (notes may need to follow). */
+  written?(): void;
 }
 
 /** What the edit dialog changes. Undefined leaves a field alone. */
@@ -105,6 +107,7 @@ export class BoardEditor {
       try {
         this.adopt(await this.client().moveIssue(vars));
         this.hooks.changed();
+        this.hooks.written?.();
         return true;
       } catch (e) {
         undo();
@@ -163,6 +166,7 @@ export class BoardEditor {
         if (Object.keys(update).length) this.adopt(await this.client().updateIssue(issue.projectPath, issue.iid, update));
         if (assignees) this.adopt(await this.client().setAssignees(issue.projectPath, issue.iid, assignees));
         this.hooks.changed();
+        this.hooks.written?.();
         if (regroups) this.hooks.reload();
         return true;
       } catch (e) {
@@ -200,6 +204,7 @@ export class BoardEditor {
           if (live.count !== undefined) live.count += 1;
         }
         this.hooks.changed();
+        this.hooks.written?.();
         return issue;
       } catch (e) {
         this.hooks.failed(`Couldn't create the issue: ${message(e)}`);
