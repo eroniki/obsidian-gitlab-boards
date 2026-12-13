@@ -152,3 +152,35 @@ describe("board and loadMore", () => {
     await expect(client.loadMore(board, board.lists[0])).rejects.toThrow(/no longer on this board/);
   });
 });
+
+describe("mutations", () => {
+  it("returns the issue and turns payload errors into GitLabError", async () => {
+    let answer: unknown = { updateIssue: { errors: [], issue: rawIssue(5, { title: "Saved" }) } };
+    const f = fake(() => ok(answer));
+    const client = new GitLabClient(conn, f.transport);
+    expect((await client.updateIssue("acme/web", "5", { title: "Saved" })).title).toBe("Saved");
+    expect(f.calls[0].body.variables).toEqual({ input: { projectPath: "acme/web", iid: "5", title: "Saved" } });
+    answer = { updateIssue: { errors: ["Title is too long"], issue: rawIssue(5) } };
+    await expect(client.updateIssue("acme/web", "5", { title: "x" })).rejects.toThrow("Title is too long");
+    answer = { updateIssue: { errors: [], issue: null } };
+    await expect(client.updateIssue("acme/web", "5", { title: "x" })).rejects.toThrow(/didn't return/);
+  });
+
+  it("loads labels and milestones sorted, and a group's projects", async () => {
+    const f = fake((body) =>
+      body.query.includes("Choices")
+        ? ok({
+            project: {
+              labels: { nodes: [{ id: "l2", title: "b" }, { id: "l1", title: "a", color: "#fff" }, { title: "no id" }] },
+              milestones: { nodes: [{ id: "m1", title: "1.0" }, null] },
+            },
+          })
+        : ok({ group: { projects: { nodes: [{ fullPath: "acme/z" }, { fullPath: "acme/a", name: "A" }] } } }),
+    );
+    const client = new GitLabClient(conn, f.transport);
+    const choices = await client.projectChoices("acme/web");
+    expect(choices.labels.map((l) => l.title)).toEqual(["a", "b"]);
+    expect(choices.milestones).toEqual([{ id: "m1", title: "1.0" }]);
+    expect((await client.groupProjects("acme")).map((p) => p.fullPath)).toEqual(["acme/a", "acme/z"]);
+  });
+});

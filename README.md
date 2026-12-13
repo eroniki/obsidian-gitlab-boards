@@ -3,9 +3,8 @@
 See your GitLab issue boards in an Obsidian tab, next to your notes. Works with gitlab.com and self-managed GitLab,
 for project boards and group boards.
 
-> Status: early (0.x), **read-only**. Boards work. Moving cards, editing issues, items as notes and backlinks are
-> planned, following the [GitHub Projects](https://github.com/eroniki/obsidian-github-projects) and
-> [Jira Boards](https://github.com/eroniki/obsidian-jira-plugin) plugins.
+> Status: early (0.x). Boards and editing work. Items as notes and backlinks are planned, following the
+> [GitHub Projects](https://github.com/eroniki/obsidian-github-projects) plugin.
 
 ## Before you install
 
@@ -13,7 +12,8 @@ for project boards and group boards.
   milestone, iteration and status lists (the last four come with GitLab Premium and Ultimate).
 - **Network use.** The plugin talks only to the GitLab address in its settings, and only when you open or refresh a
   board or test the connection. Nothing is sent anywhere else, and there is no telemetry.
-- **It only reads.** Nothing in this version changes anything in GitLab. A token with just `read_api` is enough.
+- **It changes GitLab only when you do**: moving a card, saving the edit dialog, closing or creating an issue.
+  To edit, the token needs the `api` scope; with `read_api` the board is read-only and edits are refused.
 - **Your token is stored in plain text** in `.obsidian/plugins/gitlab-boards/data.json`. See [SECURITY.md](SECURITY.md).
 
 ## Install
@@ -29,6 +29,14 @@ from the [latest release](https://github.com/eroniki/obsidian-gitlab-boards/rele
 - **Cards** show the title (a link to the issue), labels in their colours, reference, milestone, due date, weight
   and assignees. Confidential issues are marked.
 - Each list loads 20 cards at first, like GitLab's own board; **Load more** fetches the next 20.
+- **Editing** (changes show at once and roll back if GitLab refuses them):
+  - drag cards between lists, or up and down within one. GitLab applies the list's meaning: a label list adds its
+    label and removes the old one, Closed closes the issue, an assignee or milestone list sets it;
+  - right-click a card (or tap its ⋯ button on mobile) to move it to another list, close or reopen it, copy its
+    reference or open it in GitLab;
+  - click a card to edit its title, labels, assignees, milestone, due date, weight and confidentiality;
+  - **+** on a list creates an issue in it, with the list's label, assignee, milestone or iteration. On a group
+    board you pick the project.
 - Fold and unfold lists. Lists folded in GitLab start folded.
 - A quick filter box that matches words in the title, `#number`, labels, `@assignee`, milestone and type.
 - Auto refresh, off by default, at most once a minute and at least once a day.
@@ -36,14 +44,13 @@ from the [latest release](https://github.com/eroniki/obsidian-gitlab-boards/rele
 
 ### Plans
 
-- Move cards between lists, close and reopen, edit labels, assignees and milestone
 - Board filters (assignee, label, milestone) on the server side
 - Items as notes: one note per issue with its fields in frontmatter, for Dataview and Bases
 - Backlinks: notes that mention an issue show on its card
 
 ## Setup
 
-1. Create a personal access token with the `read_api` scope: on GitLab, **User settings → Access tokens**
+1. Create a personal access token with the `api` scope (or `read_api` to only look): on GitLab, **User settings → Access tokens**
    (on gitlab.com: <https://gitlab.com/-/user_settings/personal_access_tokens>). A group or project access token
    works too. Without a token, only public boards show.
 2. In Obsidian, open **Settings → GitLab Boards**. Leave the address as `https://gitlab.com`, or enter your

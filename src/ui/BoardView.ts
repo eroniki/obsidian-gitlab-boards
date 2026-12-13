@@ -1,10 +1,16 @@
-import { ItemView, setIcon, type ViewStateResult, type WorkspaceLeaf } from "obsidian";
+import { ItemView, Menu, Notice, setIcon, type ViewStateResult, type WorkspaceLeaf } from "obsidian";
+import { BoardEditor } from "../edit/BoardEditor";
+import { canCreateIn, canDropOn } from "../edit/moves";
 import type GitLabBoardsPlugin from "../main";
 import type { Board, BoardList, Issue } from "../model";
+import { IssueModal, NewIssueModal } from "./modals";
 import { clampRefreshMinutes, type SavedView } from "../settings";
 import { countText, labelTextColor, overLimit, quickFilter } from "../views/board";
 
 export const VIEW_TYPE_GITLAB = "gitlab-boards-view";
+
+/** Marks a drag as one of our cards, so a file or text dragged over a list is not taken for one. */
+const DRAG_TYPE = "application/x-gitlab-boards-card";
 
 interface State {
   id?: string;
@@ -24,9 +30,34 @@ export class BoardView extends ItemView {
   private loadingMore = new Set<string>();
   /** The parts a reload updates in place, so the filter box keeps focus and the board keeps its scroll. */
   private parts?: { title: HTMLElement; subtitle: HTMLElement; refresh: HTMLElement; body: HTMLElement };
+  /** The card being dragged and the list it came from. */
+  private drag?: { issueId: string; listId: string };
+  /** A render was asked for during a drag; it runs when the drag ends. */
+  private renderQueued = false;
+  private reloadQueued = false;
+  readonly editor: BoardEditor;
 
   constructor(leaf: WorkspaceLeaf, private readonly plugin: GitLabBoardsPlugin) {
     super(leaf);
+    this.editor = new BoardEditor(
+      () => this.plugin.client(),
+      () => this.board,
+      {
+        changed: () => this.update(),
+        failed: (msg) => new Notice(msg, 8000),
+        reload: () => this.queueReload(),
+      },
+    );
+  }
+
+  /** Reload once the queued writes are done, so a load can't show the board from before them. */
+  private queueReload(): void {
+    if (this.reloadQueued) return;
+    this.reloadQueued = true;
+    void this.editor.settled().then(() => {
+      this.reloadQueued = false;
+      void this.reload();
+    });
   }
 
   private saved(): SavedView | undefined {
@@ -76,7 +107,10 @@ export class BoardView extends ItemView {
     const minutes = clampRefreshMinutes(this.plugin.settings.refreshMinutes);
     if (minutes > 0) {
       // Cleared in onClose and whenever the setting changes.
-      this.refreshTimer = window.setInterval(() => void this.reload(), minutes * 60_000);
+      // An automatic refresh waits for a quiet moment: no drag and no edit on its way.
+      this.refreshTimer = window.setInterval(() => {
+        if (!this.drag && this.editor.pending === 0) void this.reload();
+      }, minutes * 60_000);
     }
   }
 
@@ -91,9 +125,16 @@ export class BoardView extends ItemView {
     this.loading = true;
     this.update();
     try {
+      await this.editor.settled();
+      const revision = this.editor.revision;
       const board = await this.plugin.client().board({ kind: saved.kind, fullPath: saved.fullPath }, saved.boardId);
       // A newer load started meanwhile: drop this answer so a late reply can't overwrite it.
       if (seq !== this.loadSeq) return;
+      // An edit started while loading: this answer may predate it, so load again after it.
+      if (revision !== this.editor.revision) {
+        this.queueReload();
+        return;
+      }
       this.board = board;
       this.loadingMore.clear();
       this.error = undefined;
@@ -159,6 +200,11 @@ export class BoardView extends ItemView {
 
   /** Refreshes the title, spinner and body in place. */
   private update(): void {
+    // Rebuilding mid-drag would remove the card being dragged; dragend renders instead.
+    if (this.drag) {
+      this.renderQueued = true;
+      return;
+    }
     const parts = this.parts;
     if (!parts || !parts.body.isConnected) {
       this.render();
@@ -223,9 +269,18 @@ export class BoardView extends ItemView {
       count.setAttr("aria-label", `Over the limit of ${list.maxIssueCount}`);
     }
     if (folded) return;
+    if (canCreateIn(list)) {
+      const add = head.createEl("button", { cls: "clickable-icon glb-add", attr: { "aria-label": "New issue" } });
+      setIcon(add, "plus");
+      add.onclick = (e) => {
+        e.stopPropagation();
+        this.newIssue(list);
+      };
+    }
 
     const cards = col.createDiv({ cls: "glb-cards", attr: { "data-list": list.id } });
-    for (const issue of issues) this.renderCard(cards, issue);
+    if (canDropOn(list)) this.dropTarget(col, cards, list);
+    for (const issue of issues) this.renderCard(cards, issue, list);
     if (!issues.length && !list.endCursor) cards.createDiv({ cls: "glb-empty glb-small", text: this.quick.trim() ? "No matches." : "No issues." });
     if (list.endCursor) {
       const busy = this.loadingMore.has(list.id);
@@ -235,9 +290,92 @@ export class BoardView extends ItemView {
     }
   }
 
-  private renderCard(parent: HTMLElement, issue: Issue): void {
-    const card = parent.createDiv({ cls: "glb-card" });
+  private dropTarget(col: HTMLElement, cards: HTMLElement, list: BoardList): void {
+    col.ondragover = (e) => {
+      if (!this.drag || !e.dataTransfer?.types.includes(DRAG_TYPE)) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "move";
+      col.addClass("glb-drop-target");
+    };
+    col.ondragleave = (e) => {
+      if (!col.contains(e.relatedTarget as Node | null)) col.removeClass("glb-drop-target");
+    };
+    col.ondrop = (e) => {
+      e.preventDefault();
+      col.removeClass("glb-drop-target");
+      const drag = this.drag;
+      this.endDrag();
+      if (!drag || !e.dataTransfer?.types.includes(DRAG_TYPE)) return;
+      const above = dropAnchor(cards, e.clientY, drag.issueId);
+      void this.editor.move(drag.issueId, drag.listId, list.id, above);
+    };
+  }
+
+  private endDrag(): void {
+    this.drag = undefined;
+    if (this.renderQueued) {
+      this.renderQueued = false;
+      this.update();
+    }
+  }
+
+  private openIssue(issue: Issue): void {
+    new IssueModal(this.app, issue, this.editor, () => this.plugin.client()).open();
+  }
+
+  private newIssue(list: BoardList): void {
+    const saved = this.saved();
+    if (!saved) return;
+    const project = saved.kind === "project" ? saved.fullPath : undefined;
+    const group = saved.kind === "group" ? saved.fullPath : undefined;
+    new NewIssueModal(this.app, list, project, group, this.editor, () => this.plugin.client()).open();
+  }
+
+  private issueMenu(e: MouseEvent, issue: Issue, list: BoardList): void {
+    e.preventDefault();
+    e.stopPropagation();
+    const menu = new Menu();
+    menu.addItem((i) => i.setTitle("Edit…").setIcon("pencil").onClick(() => this.openIssue(issue)));
+    if (issue.url) menu.addItem((i) => i.setTitle("Open in GitLab").setIcon("external-link").onClick(() => window.open(issue.url)));
+    menu.addItem((i) => i.setTitle("Copy reference").setIcon("copy").onClick(() => void navigator.clipboard.writeText(issue.reference)));
+    const targets = (this.board?.lists ?? []).filter((l) => l.id !== list.id && canDropOn(l));
+    if (targets.length) {
+      menu.addSeparator();
+      for (const t of targets) {
+        menu.addItem((i) => i.setTitle(`Move to ${t.title}`).onClick(() => void this.editor.move(issue.id, list.id, t.id, null)));
+      }
+    }
+    menu.addSeparator();
+    menu.addItem((i) =>
+      i
+        .setTitle(issue.state === "closed" ? "Reopen" : "Close")
+        .setIcon(issue.state === "closed" ? "rotate-ccw" : "check-circle")
+        .onClick(() => void this.editor.update(issue.id, { state: issue.state === "closed" ? "opened" : "closed" })),
+    );
+    menu.showAtMouseEvent(e);
+  }
+
+  private renderCard(parent: HTMLElement, issue: Issue, list: BoardList): void {
+    const card = parent.createDiv({ cls: "glb-card", attr: { "data-issue-id": issue.id, draggable: "true" } });
     card.toggleClass("is-closed", issue.state === "closed");
+    card.ondragstart = (e) => {
+      this.drag = { issueId: issue.id, listId: list.id };
+      e.dataTransfer?.setData("text/plain", issue.url || issue.reference);
+      e.dataTransfer?.setData(DRAG_TYPE, issue.id);
+      card.addClass("is-dragging");
+    };
+    card.ondragend = () => {
+      card.removeClass("is-dragging");
+      this.endDrag();
+    };
+    card.oncontextmenu = (e) => this.issueMenu(e, issue, list);
+    card.onclick = (e) => {
+      if ((e.target as HTMLElement).closest("a, button")) return;
+      this.openIssue(issue);
+    };
+    const more = card.createEl("button", { cls: "clickable-icon glb-card-more", attr: { "aria-label": "Issue actions" } });
+    setIcon(more, "more-horizontal");
+    more.onclick = (e) => this.issueMenu(e, issue, list);
     const titleRow = card.createDiv({ cls: "glb-card-title" });
     if (issue.confidential) {
       const lock = titleRow.createSpan({ cls: "glb-icon", attr: { "aria-label": "Confidential" } });
@@ -255,7 +393,9 @@ export class BoardView extends ItemView {
     }
 
     const foot = card.createDiv({ cls: "glb-card-foot" });
-    foot.createSpan({ cls: "glb-ref", text: issue.reference });
+    // On a project board GitLab shows #12; issues from other projects (group boards) keep the full path.
+    const own = this.board?.parent.kind === "project" && issue.projectPath === this.board.parent.fullPath;
+    foot.createSpan({ cls: "glb-ref", text: own ? `#${issue.iid}` : issue.reference });
     if (issue.milestone) this.meta(foot, "milestone", issue.milestone);
     if (issue.dueDate) this.meta(foot, "calendar", issue.dueDate);
     if (issue.weight !== undefined) this.meta(foot, "weight", String(issue.weight));
@@ -267,4 +407,17 @@ export class BoardView extends ItemView {
     setIcon(el.createSpan({ cls: "glb-icon" }), icon);
     el.createSpan({ text });
   }
+}
+
+/** Id of the card the dropped one should follow, given the drop height (null = top of the list). */
+function dropAnchor(list: HTMLElement, clientY: number, draggedId: string): string | null {
+  let anchor: string | null = null;
+  for (const el of Array.from(list.querySelectorAll<HTMLElement>(".glb-card"))) {
+    const id = el.dataset.issueId;
+    if (!id || id === draggedId) continue;
+    const box = el.getBoundingClientRect();
+    if (clientY < box.top + box.height / 2) break;
+    anchor = id;
+  }
+  return anchor;
 }

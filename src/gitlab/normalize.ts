@@ -9,16 +9,31 @@ function listType(raw: string | null | undefined): ListType {
 
 const present = <T>(v: T | null | undefined): v is T => v !== null && v !== undefined;
 
+/**
+ * The project of an issue: the part of its full reference before "#" (acme/web#12), or, failing
+ * that, the path of its web URL before "/-/" (https://host/acme/web/-/issues/12).
+ */
+export function projectPathOf(reference: string | null | undefined, webUrl: string | null | undefined): string {
+  const hash = reference?.lastIndexOf("#") ?? -1;
+  if (reference && hash > 0) return reference.slice(0, hash);
+  const m = /^https?:\/\/[^/]+\/(.+?)\/-\//.exec(webUrl ?? "");
+  return m ? m[1] : "";
+}
+
+const ref = (v: { id?: string | null; title?: string | null } | null | undefined) =>
+  v?.id ? { id: v.id, title: v.title ?? "" } : undefined;
+
 export function normalizeIssue(raw: RawIssue): Issue | undefined {
   if (!raw.id || !raw.iid) return undefined;
   const labels: Label[] = (raw.labels?.nodes ?? [])
     .filter(present)
     .filter((l) => !!l.title)
-    .map((l) => ({ title: l.title ?? "", color: l.color ?? undefined, textColor: l.textColor ?? undefined }));
+    .map((l) => ({ ...(l.id ? { id: l.id } : {}), title: l.title ?? "", color: l.color ?? undefined, textColor: l.textColor ?? undefined }));
   return {
     id: raw.id,
     iid: raw.iid,
     reference: raw.reference ?? `#${raw.iid}`,
+    projectPath: projectPathOf(raw.reference, raw.webUrl),
     title: raw.title ?? "",
     url: raw.webUrl ?? "",
     state: raw.state === "closed" ? "closed" : "opened",
@@ -26,6 +41,7 @@ export function normalizeIssue(raw: RawIssue): Issue | undefined {
     labels,
     assignees: (raw.assignees?.nodes ?? []).map((a) => a?.username).filter((u): u is string => !!u),
     milestone: raw.milestone?.title ?? undefined,
+    milestoneId: raw.milestone?.id ?? undefined,
     dueDate: raw.dueDate ?? undefined,
     weight: typeof raw.weight === "number" ? raw.weight : undefined,
     updatedAt: raw.updatedAt ?? undefined,
@@ -63,6 +79,10 @@ export function normalizeList(raw: RawList): BoardList | undefined {
     color: raw.label?.color ?? raw.status?.color ?? undefined,
     count: typeof raw.issuesCount === "number" ? raw.issuesCount : undefined,
     maxIssueCount: raw.maxIssueCount ? raw.maxIssueCount : undefined,
+    ...(raw.label?.id && raw.label.title ? { label: { id: raw.label.id, title: raw.label.title } } : {}),
+    ...(raw.assignee?.id && raw.assignee.username ? { assignee: { id: raw.assignee.id, username: raw.assignee.username } } : {}),
+    ...(ref(raw.milestone) ? { milestone: ref(raw.milestone) } : {}),
+    ...(ref(raw.iteration) ? { iteration: ref(raw.iteration) } : {}),
     issues: normalizeIssues(raw.issues),
     endCursor: nextCursor(raw.issues),
   };

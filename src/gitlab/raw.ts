@@ -1,6 +1,7 @@
 /** The parts of GitLab GraphQL responses the plugin reads. Everything is optional: trust nothing. */
 
 export interface RawLabel {
+  id?: string | null;
   title?: string | null;
   color?: string | null;
   textColor?: string | null;
@@ -21,7 +22,7 @@ export interface RawIssue {
   type?: string | null;
   labels?: { nodes?: (RawLabel | null)[] | null } | null;
   assignees?: { nodes?: ({ username?: string | null } | null)[] | null } | null;
-  milestone?: { title?: string | null } | null;
+  milestone?: { id?: string | null; title?: string | null } | null;
 }
 
 export interface RawPageInfo {
@@ -43,6 +44,9 @@ export interface RawList {
   maxIssueCount?: number | null;
   issuesCount?: number | null;
   label?: RawLabel | null;
+  assignee?: { id?: string | null; username?: string | null } | null;
+  milestone?: { id?: string | null; title?: string | null } | null;
+  iteration?: { id?: string | null; title?: string | null } | null;
   status?: { name?: string | null; color?: string | null } | null;
   issues?: RawIssueConnection | null;
 }
@@ -62,4 +66,10 @@ export interface RawBoardSummary {
 
 export interface RawGraphQLError {
   message?: string;
+}
+
+/** The payload every issue mutation returns. */
+export interface RawIssuePayload {
+  errors?: string[] | null;
+  issue?: RawIssue | null;
 }

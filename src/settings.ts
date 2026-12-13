@@ -63,7 +63,7 @@ export class GitLabBoardsSettingTab extends PluginSettingTab {
     new Setting(containerEl)
       .setName("Access token")
       .setDesc(
-        "A personal, group or project access token with the read_api scope (User settings → Access tokens). " +
+        "A personal, group or project access token (User settings → Access tokens): api to edit, read_api to only look. " +
           "Leave it empty to see public boards only. It's stored in plain text in this vault's plugin data.",
       )
       .addText((text) => {
