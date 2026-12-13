@@ -3,8 +3,8 @@
 See your GitLab issue boards in an Obsidian tab, next to your notes. Works with gitlab.com and self-managed GitLab,
 for project boards and group boards.
 
-> Status: early (0.x). Boards, editing, issues as notes and backlinks work, following the
-> [GitHub Projects](https://github.com/eroniki/obsidian-github-projects) plugin.
+> Status: 0.1.0, the first release. Boards, editing, issues as notes, backlinks and the dependency graph work.
+> A sibling of the [GitHub Projects](https://github.com/eroniki/obsidian-github-projects) plugin.
 
 ## Before you install
 
@@ -20,7 +20,10 @@ for project boards and group boards.
 
 ## Install
 
-Not in Obsidian's community directory yet. To install by hand, download `main.js`, `manifest.json` and `styles.css`
+Once it's in Obsidian's community directory: **Settings → Community plugins → Browse**, search for
+"GitLab Boards", install and enable it.
+
+To install by hand, download `main.js`, `manifest.json` and `styles.css`
 from the [latest release](https://github.com/eroniki/obsidian-gitlab-boards/releases/latest) into
 `<vault>/.obsidian/plugins/gitlab-boards/`, then enable the plugin.
 
