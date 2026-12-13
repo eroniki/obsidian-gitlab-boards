@@ -1,7 +1,15 @@
 import type { MoveVariables } from "../edit/moves";
 import type { Board, BoardList, BoardParent, BoardSummary, Issue, ProjectChoices } from "../model";
 import { boardGid } from "./host";
-import { nextCursor, normalizeBoard, normalizeBoardSummaries, normalizeIssue, normalizeIssues } from "./normalize";
+import {
+  nextCursor,
+  normalizeBoard,
+  normalizeBoardSummaries,
+  normalizeIssue,
+  normalizeIssues,
+  normalizeRelations,
+  type RawWorkItem,
+} from "./normalize";
 import {
   BOARDS,
   boardQuery,
@@ -11,6 +19,7 @@ import {
   listPageQuery,
   MOVE_ISSUE,
   PROJECT_CHOICES,
+  RELATIONS,
   SET_ASSIGNEES,
   UPDATE_ISSUE,
 } from "./queries";
@@ -185,6 +194,44 @@ export class GitLabClient {
       if (list.endCursor && list.type !== "closed") truncated = true;
     }
     return truncated;
+  }
+
+  /**
+   * Fills in `relations` on every card of the board, a project at a time. Returns false when
+   * GitLab can't report them (older than 16, or the work items API is off); boards work without.
+   */
+  async loadRelations(board: Board): Promise<boolean> {
+    const byProject = new Map<string, Set<string>>();
+    for (const list of board.lists) {
+      for (const i of list.issues) {
+        if (!i.projectPath) continue;
+        const iids = byProject.get(i.projectPath) ?? byProject.set(i.projectPath, new Set()).get(i.projectPath)!;
+        iids.add(i.iid);
+      }
+    }
+    const found = new Map<string, ReturnType<typeof normalizeRelations>>();
+    try {
+      for (const [path, iids] of byProject) {
+        const all = [...iids];
+        for (let k = 0; k < all.length; k += 100) {
+          type Data = { project?: { workItems?: { nodes?: (RawWorkItem | null)[] | null } | null } | null };
+          const data = await this.graphql<Data>(RELATIONS, { path, iids: all.slice(k, k + 100) });
+          for (const w of data.project?.workItems?.nodes ?? []) {
+            if (w?.iid) found.set(`${path}#${w.iid}`, normalizeRelations(w));
+          }
+        }
+      }
+    } catch (e) {
+      if (e instanceof GitLabError && (e.status === 401 || e.status === 429)) throw e;
+      return false;
+    }
+    for (const list of board.lists) {
+      for (const i of list.issues) {
+        const r = found.get(`${i.projectPath}#${i.iid}`);
+        if (r) i.relations = r;
+      }
+    }
+    return true;
   }
 
   /** Runs an issue mutation and returns the issue as GitLab now has it. */

@@ -6,6 +6,7 @@ import { issueKey, linkMentions, shortLabel } from "./links/refs";
 import { listOf } from "./sync/noteModel";
 import type { Issue } from "./model";
 import { applyGraphColors } from "./graph/applyColors";
+import { GraphView, VIEW_TYPE_GRAPH } from "./graph/GraphView";
 import { colorGroups, colorTargets, type ColorTarget } from "./graph/graphColors";
 import { normalizePrefix } from "./sync/graphFields";
 import { SyncManager } from "./sync/SyncManager";
@@ -51,6 +52,8 @@ export default class GitLabBoardsPlugin extends Plugin {
     this.registerEvent(this.app.vault.on("rename", (file, oldPath) => this.links.rename(oldPath, file.path)));
     this.app.workspace.onLayoutReady(() => void this.links.build());
     this.registerView(VIEW_TYPE_LINKS, (leaf) => new LinksView(leaf, this));
+    this.registerView(VIEW_TYPE_GRAPH, (leaf) => new GraphView(leaf, this));
+    this.addCommand({ id: "open-graph", name: "Open board dependency graph", callback: () => this.pickView((id) => void this.openGraph(id)) });
     this.registerHoverLinkSource(HOVER_SOURCE, { display: "GitLab Boards", defaultMod: true });
     this.addCommand({ id: "open-links-pane", name: "Show GitLab links for the current note", callback: () => void this.openLinksPane() });
     this.addCommand({
@@ -136,14 +139,21 @@ export default class GitLabBoardsPlugin extends Plugin {
       .filter((v): v is BoardView => v instanceof BoardView);
   }
 
-  pickView(): void {
+  pickView(then: (id: string) => void = (id) => void this.openView(id)): void {
     const views = this.settings.views;
     if (!views.length) {
       new Notice("Add a board in Settings → GitLab Boards first.");
       return;
     }
-    if (views.length === 1) void this.openView(views[0].id);
-    else new Picker(this.app, views, "Pick a GitLab board", (v) => v.name, (v) => v.fullPath, (v) => void this.openView(v.id)).open();
+    if (views.length === 1) then(views[0].id);
+    else new Picker(this.app, views, "Pick a GitLab board", (v) => v.name, (v) => v.fullPath, (v) => then(v.id)).open();
+  }
+
+  async openGraph(id: string): Promise<void> {
+    const existing = this.app.workspace.getLeavesOfType(VIEW_TYPE_GRAPH).find((l) => l.view.getState().id === id);
+    const leaf = existing ?? this.app.workspace.getLeaf("tab");
+    if (!existing) await leaf.setViewState({ type: VIEW_TYPE_GRAPH, active: true, state: { id } });
+    await this.app.workspace.revealLeaf(leaf);
   }
 
   async openView(id: string): Promise<void> {

@@ -203,6 +203,9 @@ export class BoardView extends ItemView {
     const titleBox = titleRow.createDiv({ cls: "glb-title-box" });
     const title = titleBox.createEl("h3", { cls: "glb-title" });
     const subtitle = titleBox.createDiv({ cls: "glb-muted glb-subtitle" });
+    const graph = titleRow.createEl("button", { cls: "clickable-icon", attr: { "aria-label": "Dependency graph" } });
+    setIcon(graph, "git-fork");
+    graph.onclick = () => void this.plugin.openGraph(this.viewId);
     const refresh = titleRow.createEl("button", { cls: "clickable-icon", attr: { "aria-label": "Refresh" } });
     setIcon(refresh, "refresh-cw");
     refresh.onclick = () => void this.reload();

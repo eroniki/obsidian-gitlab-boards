@@ -22,5 +22,7 @@ All notable changes to this plugin are listed here. The format follows
   one of them.
 - Backlinks: notes that mention an issue by URL, `group/project#12` or a link to its note show on its card, in its
   dialog and in the GitLab links pane, and a command turns bare mentions into links.
+- Dependency graph of a board's parent/child, blocking and related links, and the same relations in issue notes
+  (`parent`, `children`, `blocked_by`, `blocking`, `related`) as links to the related issues' notes.
 
 [Unreleased]: https://github.com/eroniki/obsidian-gitlab-boards/commits/main

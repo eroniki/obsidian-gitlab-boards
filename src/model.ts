@@ -37,6 +37,27 @@ export interface Issue {
   closedAt?: string;
   /** "issue", "incident", "task"… lower case. */
   type?: string;
+  /** Parent, children and linked items; undefined until loaded, or when GitLab can't report them. */
+  relations?: Relations;
+}
+
+/** Another work item an issue points at (it may be on no board, or an epic). */
+export interface IssueRef {
+  /** Full reference: group/project#12, or group#3 for a group-level item such as an epic. */
+  reference: string;
+  title: string;
+  url?: string;
+  state: "opened" | "closed";
+  /** "Issue", "Epic", "Task"… as GitLab names the type. */
+  type?: string;
+}
+
+export interface Relations {
+  parent?: IssueRef;
+  children: IssueRef[];
+  blockedBy: IssueRef[];
+  blocking: IssueRef[];
+  related: IssueRef[];
 }
 
 /** GitLab's list kinds. "backlog" is the Open list. */

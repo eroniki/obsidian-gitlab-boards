@@ -1,6 +1,6 @@
 import type { IssueChanges } from "../edit/BoardEditor";
 import { canDropOn } from "../edit/moves";
-import type { Board, BoardList, Issue, ProjectChoices } from "../model";
+import type { Board, BoardList, Issue, IssueRef, ProjectChoices } from "../model";
 import { issueTags, mergeTags, TAGS_KEY } from "./graphFields";
 
 /**
@@ -29,6 +29,34 @@ export const KEY = {
   id: "glb_id",
   board: "glb_board",
 } as const;
+
+/** Relation keys: links to related issues' notes, or their references when they have none. */
+export const REL_KEY = {
+  parent: "parent",
+  children: "children",
+  blockedBy: "blocked_by",
+  blocking: "blocking",
+  related: "related",
+} as const;
+
+/** How a reference is written in a note: a link to its note when there is one, else "group/project#12". */
+export type RefWriter = (ref: IssueRef) => string;
+
+export const refText: RefWriter = (ref) => ref.reference;
+
+/** Relation properties for an issue. Undefined when GitLab didn't report relations. */
+export function relationFrontmatter(issue: Issue, write: RefWriter): Frontmatter | undefined {
+  const r = issue.relations;
+  if (!r) return undefined;
+  const list = (refs: IssueRef[]) => [...new Set(refs.map(write))];
+  return {
+    [REL_KEY.parent]: r.parent ? write(r.parent) : null,
+    [REL_KEY.children]: list(r.children),
+    [REL_KEY.blockedBy]: list(r.blockedBy),
+    [REL_KEY.blocking]: list(r.blocking),
+    [REL_KEY.related]: list(r.related),
+  };
+}
 
 /** Keys a note may change. */
 export const EDITABLE = [
@@ -60,6 +88,8 @@ export interface FrontmatterOptions {
   tagPrefix?: string;
   /** The note's current tags, to keep the user's own next to ours. */
   existingTags?: unknown;
+  /** How to write relation references. Missing: relation properties are left alone. */
+  writeRef?: RefWriter;
 }
 
 /** The managed frontmatter for an issue (every key present, null when empty, so it can be filled in). */
@@ -80,6 +110,7 @@ export function frontmatterFor(board: Board, issue: Issue, opts: FrontmatterOpti
     [KEY.confidential]: issue.confidential,
     [KEY.url]: issue.url || null,
   };
+  if (opts.writeRef) Object.assign(fm, relationFrontmatter(issue, opts.writeRef) ?? {});
   if (opts.tagPrefix) fm[TAGS_KEY] = mergeTags(opts.existingTags, issueTags(issue, list, opts.tagPrefix), opts.tagPrefix);
   fm[KEY.archived] = false;
   fm[KEY.id] = issue.id;
