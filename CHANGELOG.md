@@ -6,6 +6,8 @@ All notable changes to this plugin are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-13
+
 ### Added
 
 - Open a GitLab project or group issue board in a tab, from gitlab.com or a self-managed GitLab, with every list
@@ -25,4 +27,5 @@ All notable changes to this plugin are listed here. The format follows
 - Dependency graph of a board's parent/child, blocking and related links, and the same relations in issue notes
   (`parent`, `children`, `blocked_by`, `blocking`, `related`) as links to the related issues' notes.
 
-[Unreleased]: https://github.com/eroniki/obsidian-gitlab-boards/commits/main
+[Unreleased]: https://github.com/eroniki/obsidian-gitlab-boards/compare/0.1.0...HEAD
+[0.1.0]: https://github.com/eroniki/obsidian-gitlab-boards/releases/tag/0.1.0

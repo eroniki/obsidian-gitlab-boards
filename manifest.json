@@ -3,7 +3,7 @@
   "name": "GitLab Boards",
   "version": "0.1.0",
   "minAppVersion": "1.7.2",
-  "description": "View GitLab issue boards, from projects and groups, in a tab.",
+  "description": "View and edit GitLab issue boards from projects and groups, sync issues to notes, and see their links and dependencies.",
   "author": "eroniki",
   "authorUrl": "https://github.com/eroniki",
   "isDesktopOnly": false
