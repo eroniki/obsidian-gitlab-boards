@@ -20,5 +20,7 @@ All notable changes to this plugin are listed here. The format follows
   labels, assignees, milestone, due date, weight and confidentiality.
 - Tags for lists, labels, assignees, milestones, state and project, and a command that colors Obsidian's graph by
   one of them.
+- Backlinks: notes that mention an issue by URL, `group/project#12` or a link to its note show on its card, in its
+  dialog and in the GitLab links pane, and a command turns bare mentions into links.
 
 [Unreleased]: https://github.com/eroniki/obsidian-gitlab-boards/commits/main

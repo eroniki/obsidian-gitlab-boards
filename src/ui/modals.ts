@@ -1,6 +1,8 @@
 import { Modal, Notice, Setting, type App } from "obsidian";
 import type { BoardEditor, IssueChanges } from "../edit/BoardEditor";
 import type { GitLabClient } from "../gitlab/client";
+import type { LinkIndex } from "../links/LinkIndex";
+import { renderNoteList } from "../links/linksUi";
 import type { BoardList, Issue, Label, ProjectChoices } from "../model";
 import { parseUsernames, parseWeight } from "../edit/input";
 import { labelTextColor } from "../views/board";
@@ -21,6 +23,7 @@ export class IssueModal extends Modal {
     private readonly issue: Issue,
     private readonly editor: BoardEditor,
     private readonly client: () => GitLabClient,
+    private readonly links?: LinkIndex,
   ) {
     super(app);
   }
@@ -127,6 +130,17 @@ export class IssueModal extends Modal {
       });
 
     new Setting(contentEl).setName("Confidential").addToggle((t) => t.setValue(issue.confidential).onChange((v) => (changes.confidential = v)));
+
+    if (this.links?.isReady) {
+      const notes = this.links.linkedNotes(issue);
+      const own = this.links.itemNote(issue.id, undefined);
+      if (notes.length || own) {
+        const section = contentEl.createDiv({ cls: "glb-modal-links" });
+        section.createDiv({ cls: "setting-item-name", text: `Linked notes (${notes.length})` });
+        const all = own ? [{ file: own, via: "link" as const }, ...notes] : notes;
+        renderNoteList(section, this.app, all, this, () => this.close());
+      }
+    }
 
     const buttons = new Setting(contentEl);
     buttons.addButton((b) => b.setButtonText("Open in GitLab").onClick(() => window.open(issue.url)));
