@@ -3,7 +3,7 @@
 See your GitLab issue boards in an Obsidian tab, next to your notes. Works with gitlab.com and self-managed GitLab,
 for project boards and group boards.
 
-> Status: early (0.x). Boards and editing work. Items as notes and backlinks are planned, following the
+> Status: early (0.x). Boards, editing and issues as notes work. Backlinks are planned, following the
 > [GitHub Projects](https://github.com/eroniki/obsidian-github-projects) plugin.
 
 ## Before you install
@@ -14,6 +14,8 @@ for project boards and group boards.
   board or test the connection. Nothing is sent anywhere else, and there is no telemetry.
 - **It changes GitLab only when you do**: moving a card, saving the edit dialog, closing or creating an issue.
   To edit, the token needs the `api` scope; with `read_api` the board is read-only and edits are refused.
+- **It writes to your vault** only where you ask: issue notes in the folder you choose for a board, and
+  Obsidian's graph color groups when you run the color command.
 - **Your token is stored in plain text** in `.obsidian/plugins/gitlab-boards/data.json`. See [SECURITY.md](SECURITY.md).
 
 ## Install
@@ -37,6 +39,10 @@ from the [latest release](https://github.com/eroniki/obsidian-gitlab-boards/rele
   - click a card to edit its title, labels, assignees, milestone, due date, weight and confidentiality;
   - **+** on a list creates an issue in it, with the list's label, assignee, milestone or iteration. On a group
     board you pick the project.
+- **Issues as notes** (optional, per board): one note per issue with its fields in frontmatter, ready for Dataview
+  and Bases. Change `list`, `title`, `labels`, `state`… in a note and the change goes to GitLab.
+- **Graph tags and colors**: notes get tags such as `#gl/list/doing` and `#gl/label/bug`, and a command colors
+  Obsidian's graph by list, label, assignee, milestone or state, in GitLab's own label colors.
 - Fold and unfold lists. Lists folded in GitLab start folded.
 - A quick filter box that matches words in the title, `#number`, labels, `@assignee`, milestone and type.
 - Auto refresh, off by default, at most once a minute and at least once a day.
@@ -45,7 +51,6 @@ from the [latest release](https://github.com/eroniki/obsidian-gitlab-boards/rele
 ### Plans
 
 - Board filters (assignee, label, milestone) on the server side
-- Items as notes: one note per issue with its fields in frontmatter, for Dataview and Bases
 - Backlinks: notes that mention an issue show on its card
 
 ## Setup
@@ -59,6 +64,53 @@ from the [latest release](https://github.com/eroniki/obsidian-gitlab-boards/rele
    `https://gitlab.com/my-group/my-project/-/boards/12` or `https://gitlab.com/groups/my-group/-/boards/3`.
    You can also type a project or group path, like `my-group/my-project`, and pick one of its boards.
 4. Run **GitLab Boards: Open board** or click the ribbon icon.
+
+## Issues as notes
+
+In **Settings → GitLab Boards**, type a folder next to a board (for example `GitLab/Web`) and press **Sync notes**.
+The plugin then keeps one note per issue on the board in that folder:
+
+```yaml
+---
+title: Fix login bug
+reference: my-group/web#12
+project: my-group/web
+iid: 12
+state: open           # open or closed
+list: Doing           # the board list the card is in
+labels: [Doing, bug]
+assignees: [ada]
+milestone: "1.0"
+due_date: 2026-12-31
+weight: 3
+confidential: false
+gitlab_url: https://gitlab.com/my-group/web/-/issues/12
+tags: [gl/list/doing, gl/label/doing, gl/label/bug, gl/assignee/ada, gl/milestone/1-0, gl/state/open, gl/project/web]
+archived: false       # true once the issue leaves the board
+glb_id: gid://gitlab/Issue/123   # links the note to the issue; don't change it
+glb_board: https://gitlab.com/my-group/web/-/boards/3
+---
+```
+
+- Notes sync whenever the board is opened, refreshed or edited, and with the **Sync board notes** command.
+  Sync loads every card of the board (up to 500 a list, and the 100 most recently closed).
+- Edit `title`, `state`, `list`, `labels`, `assignees`, `milestone`, `due_date`, `weight` or `confidential` in a
+  note and the change goes to GitLab a moment later. Changing `list` moves the card, just like dragging it.
+  Labels, milestones and lists are matched by name, ignoring case; anything that doesn't match is reported and put back.
+- The other keys come from GitLab and are overwritten on sync. Your own keys, your own tags and the note body are never
+  touched, and notes are never renamed or deleted.
+- Closed issues get a note only if they already had one.
+
+Example Dataview query:
+
+```dataview
+TABLE list, assignees, due_date FROM "GitLab/Web" WHERE !archived AND state = "open" SORT due_date
+```
+
+**Graph colors.** Turn on *Tags* in Obsidian's graph filters and every list, label and person becomes a hub its
+issues cluster around. The command *Color the graph view by list, label, assignee, milestone or state* adds graph
+color groups for one of them, using GitLab's label and list colors. It replaces only groups it made before. Change
+or clear the tag prefix (`gl`) in settings.
 
 ## Development
 

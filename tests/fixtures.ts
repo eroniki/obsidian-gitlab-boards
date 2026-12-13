@@ -21,7 +21,7 @@ export function rawIssue(iid: number, extra: Partial<RawIssue> = {}): RawIssue {
 export function rawList(id: number, type: string, issues: RawIssue[], extra: Partial<RawList> = {}): RawList {
   return {
     id: `gid://gitlab/List/${id}`,
-    title: type === "backlog" ? "Open" : type === "closed" ? "Closed" : `List ${id}`,
+    title: type === "backlog" ? "Open" : type === "closed" ? "Closed" : (extra.label?.title ?? `List ${id}`),
     listType: type,
     position: type === "backlog" || type === "closed" ? null : id,
     collapsed: false,

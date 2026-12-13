@@ -173,6 +173,20 @@ export class GitLabClient {
     list.endCursor = nextCursor(node.issues);
   }
 
+  /**
+   * Loads the rest of every list, for note sync: up to `perList` cards a list (`closedList` for the
+   * Closed list, which can hold years of issues). Returns true when some list was cut short.
+   */
+  async loadAll(board: Board, perList = 500, closedList = 100): Promise<boolean> {
+    let truncated = false;
+    for (const list of board.lists) {
+      const cap = list.type === "closed" ? closedList : perList;
+      while (list.endCursor && list.issues.length < cap) await this.loadMore(board, list, 100);
+      if (list.endCursor && list.type !== "closed") truncated = true;
+    }
+    return truncated;
+  }
+
   /** Runs an issue mutation and returns the issue as GitLab now has it. */
   private async mutate(query: string, variables: Record<string, unknown>, name: string): Promise<Issue> {
     const data = await this.graphql<Record<string, RawIssuePayload | null>>(query, variables);
