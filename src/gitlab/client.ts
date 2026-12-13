@@ -1,8 +1,40 @@
-import type { Board, BoardList, BoardParent, BoardSummary } from "../model";
+import type { MoveVariables } from "../edit/moves";
+import type { Board, BoardList, BoardParent, BoardSummary, Issue, ProjectChoices } from "../model";
 import { boardGid } from "./host";
-import { nextCursor, normalizeBoard, normalizeBoardSummaries, normalizeIssues } from "./normalize";
-import { BOARDS, boardQuery, CURRENT_USER, listPageQuery } from "./queries";
-import type { RawBoard, RawBoardSummary, RawGraphQLError, RawIssueConnection } from "./raw";
+import { nextCursor, normalizeBoard, normalizeBoardSummaries, normalizeIssue, normalizeIssues } from "./normalize";
+import {
+  BOARDS,
+  boardQuery,
+  CREATE_ISSUE,
+  CURRENT_USER,
+  GROUP_PROJECTS,
+  listPageQuery,
+  MOVE_ISSUE,
+  PROJECT_CHOICES,
+  SET_ASSIGNEES,
+  UPDATE_ISSUE,
+} from "./queries";
+import type { RawBoard, RawBoardSummary, RawGraphQLError, RawIssueConnection, RawIssuePayload, RawLabel } from "./raw";
+
+/** Fields updateIssue can change. labelIds replaces the issue's labels; milestoneId null removes it. */
+export interface IssueUpdate {
+  title?: string;
+  labelIds?: string[];
+  milestoneId?: string | null;
+  dueDate?: string | null;
+  confidential?: boolean;
+  stateEvent?: "CLOSE" | "REOPEN";
+  weight?: number | null;
+}
+
+export interface NewIssue {
+  projectPath: string;
+  title: string;
+  labelIds?: string[];
+  assigneeIds?: string[];
+  milestoneId?: string;
+  iterationId?: string;
+}
 
 export interface HttpRequest {
   url: string;
@@ -139,5 +171,61 @@ export class GitLabClient {
     const seen = new Set(list.issues.map((i) => i.id));
     list.issues.push(...normalizeIssues(node.issues, seen));
     list.endCursor = nextCursor(node.issues);
+  }
+
+  /** Runs an issue mutation and returns the issue as GitLab now has it. */
+  private async mutate(query: string, variables: Record<string, unknown>, name: string): Promise<Issue> {
+    const data = await this.graphql<Record<string, RawIssuePayload | null>>(query, variables);
+    const payload = data[name];
+    if (payload?.errors?.length) throw new GitLabError(payload.errors.join("; "));
+    const issue = payload?.issue ? normalizeIssue(payload.issue) : undefined;
+    if (!issue) throw new GitLabError("GitLab didn't return the issue. Refresh to see whether the change was made.");
+    return issue;
+  }
+
+  moveIssue(vars: MoveVariables): Promise<Issue> {
+    return this.mutate(MOVE_ISSUE, { ...vars }, "issueMoveList");
+  }
+
+  updateIssue(projectPath: string, iid: string, update: IssueUpdate): Promise<Issue> {
+    return this.mutate(UPDATE_ISSUE, { input: { projectPath, iid, ...update } }, "updateIssue");
+  }
+
+  setAssignees(projectPath: string, iid: string, usernames: string[]): Promise<Issue> {
+    return this.mutate(SET_ASSIGNEES, { project: projectPath, iid, usernames }, "issueSetAssignees");
+  }
+
+  createIssue(input: NewIssue): Promise<Issue> {
+    return this.mutate(CREATE_ISSUE, { input }, "createIssue");
+  }
+
+  /** A project's labels (with its groups') and open milestones. */
+  async projectChoices(projectPath: string): Promise<ProjectChoices> {
+    type Data = {
+      project?: {
+        labels?: { nodes?: (RawLabel | null)[] | null } | null;
+        milestones?: { nodes?: ({ id?: string | null; title?: string | null } | null)[] | null } | null;
+      } | null;
+    };
+    const data = await this.graphql<Data>(PROJECT_CHOICES, { path: projectPath });
+    if (!data.project) throw new GitLabError(`No project "${projectPath}" here, or your token can't see it.`);
+    const labels = (data.project.labels?.nodes ?? [])
+      .filter((l): l is RawLabel => !!l?.id && !!l.title)
+      .map((l) => ({ id: l.id ?? "", title: l.title ?? "", color: l.color ?? undefined, textColor: l.textColor ?? undefined }))
+      .sort((a, b) => a.title.localeCompare(b.title));
+    const milestones = (data.project.milestones?.nodes ?? [])
+      .filter((m): m is { id: string; title: string } => !!m?.id && !!m.title)
+      .map((m) => ({ id: m.id, title: m.title }));
+    return { labels, milestones };
+  }
+
+  /** Projects in a group and its subgroups that have issues turned on. */
+  async groupProjects(groupPath: string): Promise<{ fullPath: string; name: string }[]> {
+    type Data = { group?: { projects?: { nodes?: ({ fullPath?: string | null; name?: string | null } | null)[] | null } | null } | null };
+    const data = await this.graphql<Data>(GROUP_PROJECTS, { path: groupPath });
+    return (data.group?.projects?.nodes ?? [])
+      .filter((p): p is { fullPath: string; name: string } => !!p?.fullPath)
+      .map((p) => ({ fullPath: p.fullPath, name: p.name ?? p.fullPath }))
+      .sort((a, b) => a.fullPath.localeCompare(b.fullPath));
   }
 }

@@ -2,9 +2,9 @@
 
 const ISSUE_FIELDS = `
   id iid title webUrl state reference(full: true) confidential dueDate updatedAt closedAt weight type
-  labels(first: 20) { nodes { title color textColor } }
+  labels(first: 20) { nodes { id title color textColor } }
   assignees(first: 10) { nodes { username } }
-  milestone { title }`;
+  milestone { id title }`;
 
 const ISSUE_PAGE = (first: string, after = "") => `
   issues(first: ${first}${after}) {
@@ -14,7 +14,10 @@ const ISSUE_PAGE = (first: string, after = "") => `
 
 const LIST_FIELDS = `
   id title listType position collapsed maxIssueCount issuesCount
-  label { title color textColor }`;
+  label { id title color textColor }
+  assignee { id username }
+  milestone { id title }
+  iteration { id title }`;
 
 /** The signed-in user; also tests the token. */
 export const CURRENT_USER = `query { currentUser { username name } }`;
@@ -45,4 +48,40 @@ query ListPage($path: ID!, $board: BoardID!, $list: ListID!, $first: Int!, $afte
       lists(id: $list) { nodes { id ${ISSUE_PAGE("$first", ", after: $after")} } }
     }
   }
+}`;
+
+const ISSUE_PAYLOAD = `errors issue { ${ISSUE_FIELDS} }`;
+
+/** Moves a card between lists and/or within one. GitLab applies the list change (labels, close…) itself. */
+export const MOVE_ISSUE = `
+mutation Move($board: BoardID!, $project: ID!, $iid: String!, $from: ID, $to: ID, $before: ID, $after: ID, $position: Int) {
+  issueMoveList(input: { boardId: $board, projectPath: $project, iid: $iid, fromListId: $from, toListId: $to,
+                         moveBeforeId: $before, moveAfterId: $after, positionInList: $position }) { ${ISSUE_PAYLOAD} }
+}`;
+
+/** Title, labels, milestone, due date, confidentiality, state and weight in one call. */
+export const UPDATE_ISSUE = `
+mutation Update($input: UpdateIssueInput!) { updateIssue(input: $input) { ${ISSUE_PAYLOAD} } }`;
+
+export const SET_ASSIGNEES = `
+mutation Assign($project: ID!, $iid: String!, $usernames: [String!]!) {
+  issueSetAssignees(input: { projectPath: $project, iid: $iid, assigneeUsernames: $usernames, operationMode: REPLACE }) { ${ISSUE_PAYLOAD} }
+}`;
+
+export const CREATE_ISSUE = `
+mutation Create($input: CreateIssueInput!) { createIssue(input: $input) { ${ISSUE_PAYLOAD} } }`;
+
+/** What the edit dialog offers: the project's labels (its groups' too) and open milestones. */
+export const PROJECT_CHOICES = `
+query Choices($path: ID!) {
+  project(fullPath: $path) {
+    labels(first: 100, includeAncestorGroups: true) { nodes { id title color textColor } }
+    milestones(first: 100, state: active, includeAncestors: true) { nodes { id title } }
+  }
+}`;
+
+/** Projects in a group (and its subgroups) where issues can be created, for a group board's "New issue". */
+export const GROUP_PROJECTS = `
+query GroupProjects($path: ID!) {
+  group(fullPath: $path) { projects(first: 100, includeSubgroups: true, withIssuesEnabled: true) { nodes { fullPath name } } }
 }`;

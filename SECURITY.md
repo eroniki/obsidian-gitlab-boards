@@ -9,7 +9,9 @@ The plugin needs a GitLab access token to read private boards.
   public repository or sync it to a shared folder.
 - The token is only ever sent to the GitLab address you entered, over HTTPS, in the `Authorization` header.
   The plugin refuses http addresses, and won't add a board from another host.
-- This version only reads from GitLab, so give the token the `read_api` scope and nothing more, and an expiry date.
+- Give the token the narrowest scope that does the job: `read_api` to look, `api` to edit (GitLab has no
+  narrower scope that can edit issues). Set an expiry date. A project or group access token limits it to one
+  project or group.
 - If you think it leaked, revoke it on GitLab under **User settings → Access tokens**.
 
 ## Reporting a vulnerability

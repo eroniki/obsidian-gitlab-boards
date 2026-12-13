@@ -13,5 +13,8 @@ All notable changes to this plugin are listed here. The format follows
 - Cards with labels, reference, milestone, due date, weight and assignees; 20 per list with **Load more**.
 - Fold lists, a quick filter, auto refresh and a connection test in settings. Add a board from its address, or
   from a project or group path with a board picker.
+- Editing: drag cards between lists or reorder them, close and reopen, edit title, labels, assignees, milestone,
+  due date, weight and confidentiality, and create issues in a list. Changes show at once and roll back if GitLab
+  refuses them.
 
 [Unreleased]: https://github.com/eroniki/obsidian-gitlab-boards/commits/main

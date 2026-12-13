@@ -5,6 +5,8 @@ export interface BoardParent {
 }
 
 export interface Label {
+  /** Global id, e.g. gid://gitlab/ProjectLabel/5; missing on labels from older responses. */
+  id?: string;
   title: string;
   /** Background colour, as GitLab gives it ("#428bca"). */
   color?: string;
@@ -17,6 +19,8 @@ export interface Issue {
   iid: string;
   /** Full reference, e.g. acme/web#12. */
   reference: string;
+  /** The project the issue lives in, e.g. acme/web (on a group board, issues come from many projects). */
+  projectPath: string;
   title: string;
   url: string;
   state: "opened" | "closed";
@@ -25,6 +29,7 @@ export interface Issue {
   /** Usernames. */
   assignees: string[];
   milestone?: string;
+  milestoneId?: string;
   dueDate?: string;
   weight?: number;
   /** ISO timestamp of the last update. */
@@ -50,6 +55,11 @@ export interface BoardList {
   count?: number;
   /** WIP limit, 0 or undefined when none. */
   maxIssueCount?: number;
+  /** What puts an issue in this list; set for label, assignee, milestone and iteration lists. */
+  label?: { id: string; title: string };
+  assignee?: { id: string; username: string };
+  milestone?: { id: string; title: string };
+  iteration?: { id: string; title: string };
   issues: Issue[];
   /** Cursor for the next page, when there is one. */
   endCursor?: string;
@@ -68,4 +78,10 @@ export interface BoardSummary {
   id: string;
   name: string;
   url: string;
+}
+
+/** A project's labels and milestones, for the edit dialog. */
+export interface ProjectChoices {
+  labels: Label[];
+  milestones: { id: string; title: string }[];
 }
