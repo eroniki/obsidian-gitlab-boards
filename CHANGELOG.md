@@ -6,6 +6,14 @@ All notable changes to this plugin are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-15
+
+### Added
+
+- **Open as canvas**: writes the board to a canvas file and opens it in Obsidian's Canvas, columns as groups and
+  issues as cards, the same look as the GitLab, GitHub and Jira board plugins. The canvas updates when the board
+  refreshes and keeps your own notes and arrows on it.
+
 ## [0.1.0] - 2026-12-13
 
 ### Added
@@ -27,5 +35,6 @@ All notable changes to this plugin are listed here. The format follows
 - Dependency graph of a board's parent/child, blocking and related links, and the same relations in issue notes
   (`parent`, `children`, `blocked_by`, `blocking`, `related`) as links to the related issues' notes.
 
-[Unreleased]: https://github.com/eroniki/obsidian-gitlab-boards/compare/0.1.0...HEAD
+[Unreleased]: https://github.com/eroniki/obsidian-gitlab-boards/compare/0.2.0...HEAD
+[0.2.0]: https://github.com/eroniki/obsidian-gitlab-boards/compare/0.1.0...0.2.0
 [0.1.0]: https://github.com/eroniki/obsidian-gitlab-boards/releases/tag/0.1.0

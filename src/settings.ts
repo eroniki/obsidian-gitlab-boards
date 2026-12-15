@@ -4,6 +4,7 @@ import { DEFAULT_HOST, normalizeHost, parseBoardAddress } from "./gitlab/host";
 import { clampRefreshMinutes } from "./refresh";
 import { normalizePrefix } from "./sync/graphFields";
 import type { SyncState } from "./sync/SyncManager";
+import { DEFAULT_CANVAS_FOLDER, type CanvasSettings } from "./canvas/canvasFile";
 
 export { clampRefreshMinutes, MAX_REFRESH_MINUTES } from "./refresh";
 
@@ -18,7 +19,7 @@ export interface SavedView {
   notesFolder?: string;
 }
 
-export interface GitLabBoardsSettings {
+export interface GitLabBoardsSettings extends CanvasSettings {
   /** https://gitlab.com or a self-managed instance's address. */
   host: string;
   token: string;
@@ -38,6 +39,8 @@ export const DEFAULT_SETTINGS: GitLabBoardsSettings = {
   refreshMinutes: 0,
   tagPrefix: "gl",
   syncState: {},
+  canvasFolder: DEFAULT_CANVAS_FOLDER,
+  canvases: {},
 };
 
 export function newViewId(existing: SavedView[]): string {
@@ -117,6 +120,19 @@ export class GitLabBoardsSettingTab extends PluginSettingTab {
           .setValue(settings.tagPrefix)
           .onChange(async (value) => {
             settings.tagPrefix = normalizePrefix(value);
+            await this.plugin.saveSettings();
+          }),
+      );
+
+    new Setting(containerEl)
+      .setName("Canvas folder")
+      .setDesc("Where \u201cOpen as canvas\u201d puts board canvases. Each canvas updates when its board refreshes; your own notes and arrows on it are kept.")
+      .addText((text) =>
+        text
+          .setPlaceholder(DEFAULT_CANVAS_FOLDER)
+          .setValue(settings.canvasFolder)
+          .onChange(async (value) => {
+            settings.canvasFolder = value.trim();
             await this.plugin.saveSettings();
           }),
       );

@@ -7,6 +7,8 @@ import { linksBadge, openNote } from "../links/linksUi";
 import { IssueModal, NewIssueModal } from "./modals";
 import { clampRefreshMinutes, type SavedView } from "../settings";
 import { countText, labelTextColor, overLimit, quickFilter } from "../views/board";
+import { gitlabCanvas } from "../canvas/fromGitLab";
+import type { CanvasBoard } from "../canvas/boardCanvas";
 
 export const VIEW_TYPE_GITLAB = "gitlab-boards-view";
 
@@ -164,6 +166,8 @@ export class BoardView extends ItemView {
       this.error = undefined;
       await this.plugin.rememberName(saved.id, board.name);
       this.plugin.sync.schedule(saved.id);
+      const canvas = this.canvasBoard();
+      if (canvas) await this.plugin.refreshCanvas(saved.id, canvas);
     } catch (e) {
       if (seq !== this.loadSeq) return;
       this.error = e instanceof Error ? e.message : String(e);
@@ -192,6 +196,22 @@ export class BoardView extends ItemView {
     }
   }
 
+  /** The board as the shared board canvas (the quick filter aside). */
+  private canvasBoard(): CanvasBoard | undefined {
+    if (!this.board) return undefined;
+    return gitlabCanvas(this.board, (issue) => this.plugin.links.itemNote(issue.id, undefined)?.path);
+  }
+
+  /** Writes this board to a .canvas file in the vault and opens it in Obsidian's Canvas. */
+  openCanvas(): void {
+    const board = this.canvasBoard();
+    if (!board) {
+      new Notice("Load the board first.");
+      return;
+    }
+    void this.plugin.showCanvas(this.viewId, board);
+  }
+
   /** Builds the whole view. Reloads use update(), which leaves the filter box alone. */
   private render(): void {
     const root = this.contentEl;
@@ -206,6 +226,9 @@ export class BoardView extends ItemView {
     const graph = titleRow.createEl("button", { cls: "clickable-icon", attr: { "aria-label": "Dependency graph" } });
     setIcon(graph, "git-fork");
     graph.onclick = () => void this.plugin.openGraph(this.viewId);
+    const canvas = titleRow.createEl("button", { cls: "clickable-icon", attr: { "aria-label": "Open as canvas" } });
+    setIcon(canvas, "layout-grid");
+    canvas.onclick = () => this.openCanvas();
     const refresh = titleRow.createEl("button", { cls: "clickable-icon", attr: { "aria-label": "Refresh" } });
     setIcon(refresh, "refresh-cw");
     refresh.onclick = () => void this.reload();
