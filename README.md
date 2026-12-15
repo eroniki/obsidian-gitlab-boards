@@ -15,7 +15,8 @@ for project boards and group boards.
 - **It changes GitLab only when you do**: moving a card, saving the edit dialog, closing or creating an issue.
   To edit, the token needs the `api` scope; with `read_api` the board is read-only and edits are refused.
 - **It writes to your vault** only where you ask: issue notes in the folder you choose for a board, and
-  Obsidian's graph color groups when you run the color command.
+  Obsidian's graph color groups when you run the color command, and board canvases in the folder you choose
+  when you open a board as canvas.
 - **Your token is stored in plain text** in `.obsidian/plugins/gitlab-boards/data.json`. See [SECURITY.md](SECURITY.md).
 
 ## Install
@@ -148,6 +149,19 @@ issue; items outside the board open in GitLab. The quick filter works here as on
 
 Relations come from GitLab's work items API (GitLab 16 or later; blocking links need Premium). On older GitLab the
 graph shows a note instead, and the board and notes work as before.
+
+## Board canvas
+
+The **layout-grid** button in a board's header, or the command **Open current board as canvas**, writes the board to a canvas file
+in your vault (folder **Board canvases**, changeable in settings) and opens it in Obsidian's own Canvas. Columns
+are groups, issues are cards with their key, title, labels, fields and assignees, done cards are green, and
+swimlanes stack under each other. The canvas updates each time the board refreshes. Your own notes, cards and
+arrows on it are kept, and a card you moved stays where you put it until the board changes. Delete the canvas
+file to stop the updates.
+
+The GitHub Projects, GitLab Boards and Jira Boards plugins share this canvas code, so a board looks the same
+whichever service it comes from. `src/canvas/boardCanvas.ts`, `src/canvas/canvasFile.ts` and
+`tests/boardCanvas.test.ts` are identical in all three repositories; change them in all three together.
 
 ## Development
 

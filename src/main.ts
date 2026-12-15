@@ -15,6 +15,8 @@ import { gidNumber, normalizeHost, type BoardAddress } from "./gitlab/host";
 import type { BoardSummary } from "./model";
 import { DEFAULT_SETTINGS, GitLabBoardsSettingTab, newViewId, type GitLabBoardsSettings } from "./settings";
 import { BoardView, VIEW_TYPE_GITLAB } from "./ui/BoardView";
+import { refreshBoardCanvas, showBoardCanvas, trackCanvasRenames } from "./canvas/canvasFile";
+import type { CanvasBoard } from "./canvas/boardCanvas";
 
 /** requestUrl goes through Obsidian's network layer, which avoids CORS and works on mobile. */
 const obsidianTransport: Transport = async ({ url, method, headers, body }) => {
@@ -72,6 +74,27 @@ export default class GitLabBoardsPlugin extends Plugin {
       name: "Refresh open boards",
       callback: () => this.boardViews().forEach((v) => void v.reload()),
     });
+    this.addCommand({
+      id: "open-as-canvas",
+      name: "Open current board as canvas",
+      checkCallback: (checking) => {
+        const view = this.app.workspace.getActiveViewOfType(BoardView);
+        if (!view) return false;
+        if (!checking) view.openCanvas();
+        return true;
+      },
+    });
+    trackCanvasRenames(this, () => this.settings, () => this.saveData(this.settings));
+  }
+
+  /** Writes a board's canvas and opens it. */
+  showCanvas(viewId: string, board: CanvasBoard): Promise<void> {
+    return showBoardCanvas(this.app, this.settings, () => this.saveData(this.settings), viewId, board);
+  }
+
+  /** Updates a board's canvas, when it has one. */
+  refreshCanvas(viewId: string, board: CanvasBoard): Promise<void> {
+    return refreshBoardCanvas(this.app, this.settings, () => this.saveData(this.settings), viewId, board);
   }
 
   /** The GitLab address in use, e.g. https://gitlab.com. */
@@ -256,6 +279,7 @@ export default class GitLabBoardsPlugin extends Plugin {
     this.settings = { ...DEFAULT_SETTINGS, ...saved };
     this.settings.views = [...(this.settings.views ?? [])];
     this.settings.syncState = { ...(this.settings.syncState ?? {}) };
+    this.settings.canvases = { ...(this.settings.canvases ?? {}) };
     this.indexedHost = this.host();
   }
 
